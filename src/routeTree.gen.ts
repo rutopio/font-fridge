@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteRouteImport } from './routes/index/route'
-import { Route as FontIdRouteRouteImport } from './routes/$fontId/route'
 import { Route as AboutRouteRouteImport } from './routes/about/route'
 import { Route as ContactRouteRouteImport } from './routes/contact/route'
 import { Route as PrivacyRouteRouteImport } from './routes/privacy/route'
@@ -19,11 +18,6 @@ import { Route as TabFontIdRouteRouteImport } from './routes/$tab.$fontId/route'
 const IndexRouteRoute = IndexRouteRouteImport.update({
   id: '/',
   path: '',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FontIdRouteRoute = FontIdRouteRouteImport.update({
-  id: '/$fontId',
-  path: '/$fontId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRouteRoute = AboutRouteRouteImport.update({
@@ -49,7 +43,6 @@ const TabFontIdRouteRoute = TabFontIdRouteRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRouteRoute
-  '/$fontId': typeof FontIdRouteRoute
   '/about': typeof AboutRouteRoute
   '/contact': typeof ContactRouteRoute
   '/privacy': typeof PrivacyRouteRoute
@@ -57,7 +50,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRouteRoute
-  '/$fontId': typeof FontIdRouteRoute
   '/about': typeof AboutRouteRoute
   '/contact': typeof ContactRouteRoute
   '/privacy': typeof PrivacyRouteRoute
@@ -66,7 +58,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRouteRoute
-  '/$fontId': typeof FontIdRouteRoute
   '/about': typeof AboutRouteRoute
   '/contact': typeof ContactRouteRoute
   '/privacy': typeof PrivacyRouteRoute
@@ -74,23 +65,14 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/$fontId' | '/about' | '/contact' | '/privacy' | '/$tab/$fontId'
+  fullPaths: '/' | '/about' | '/contact' | '/privacy' | '/$tab/$fontId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$fontId' | '/about' | '/contact' | '/privacy' | '/$tab/$fontId'
-  id:
-    | '__root__'
-    | '/'
-    | '/$fontId'
-    | '/about'
-    | '/contact'
-    | '/privacy'
-    | '/$tab/$fontId'
+  to: '/' | '/about' | '/contact' | '/privacy' | '/$tab/$fontId'
+  id: '__root__' | '/' | '/about' | '/contact' | '/privacy' | '/$tab/$fontId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRouteRoute: typeof IndexRouteRoute
-  FontIdRouteRoute: typeof FontIdRouteRoute
   AboutRouteRoute: typeof AboutRouteRoute
   ContactRouteRoute: typeof ContactRouteRoute
   PrivacyRouteRoute: typeof PrivacyRouteRoute
@@ -104,13 +86,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$fontId': {
-      id: '/$fontId'
-      path: '/$fontId'
-      fullPath: '/$fontId'
-      preLoaderRoute: typeof FontIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -146,7 +121,6 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRouteRoute: IndexRouteRoute,
-  FontIdRouteRoute: FontIdRouteRoute,
   AboutRouteRoute: AboutRouteRoute,
   ContactRouteRoute: ContactRouteRoute,
   PrivacyRouteRoute: PrivacyRouteRoute,

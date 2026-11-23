@@ -2,7 +2,6 @@ import { SlidersHorizontalIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import {
   createFileRoute,
   notFound,
-  redirect,
   useCanGoBack,
   useRouter,
 } from "@tanstack/react-router";
@@ -65,16 +64,6 @@ function detailDescription(font: FontRecord): string {
 
 export const Route = createFileRoute("/$tab/$fontId")({
   component: DetailPage,
-  beforeLoad: ({ params }) => {
-    if (params.tab === "about") {
-      throw redirect({
-        to: "/$tab/$fontId",
-        params: { tab: "designer", fontId: params.fontId },
-        replace: true,
-        statusCode: 301,
-      });
-    }
-  },
   loader: async ({ params }) => {
     if (!tabFromSlug(params.tab)) throw notFound();
     const font = await fetchFontById(params.fontId);
