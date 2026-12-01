@@ -19,7 +19,7 @@ name: Full harvest
 
 on:
   schedule:
-    - cron: "0 0 1 * *" # the 1st of each month at 00:00 UTC
+    - cron: "17 0 1 * *" # the 1st of each month at 00:17 UTC
   workflow_dispatch:
     inputs:
       reason:
@@ -85,15 +85,14 @@ jobs:
           pnpm install --frozen-lockfile
           pip install -r scripts/harvester/requirements.txt
 
-      - name: Pull data assets from R2
+      - name: Pull previous dataset and assets from R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        # A full reconcile re-renders every OG card and reseals the base at the
-        # end, so pulling the deltas here is wasted work -- and the delta guard
-        # would otherwise block the only job that can clear an over-full
-        # manifest.
-        run: node scripts/sync-assets.mjs --skip-og-deltas
+        # The repo harvest refreshes repo families, but unchanged API-only
+        # families have no TTF in this runner's cache. Keep their previous OG
+        # and glyph files before resealing the complete base tarballs.
+        run: node scripts/sync-assets.mjs --allow-many-deltas
 
       - name: Refresh published signals
         env:
@@ -165,14 +164,12 @@ jobs:
           fi
 
       - name: Guard against catalog shrinkage
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/shrinkage-guard.mjs
 
       - name: Regenerate OG cards for newly harvested families
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true'
         run: |
           if [ -s scripts/harvester/og_ids.txt ]; then
             node scripts/gen-og-images.mjs --ids=scripts/harvester/og_ids.txt
@@ -182,7 +179,6 @@ jobs:
 
       - name: Regenerate glyph coverage for newly harvested families
         id: glyphs
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true'
         run: |
           if [ -s scripts/harvester/og_ids.txt ]; then
             python3 scripts/harvester/backfill_glyph_coverage.py \
@@ -195,7 +191,6 @@ jobs:
 
       - name: Backfill repo-derived fields for families still missing them
         id: backfill
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -228,26 +223,15 @@ jobs:
           fi
 
       - name: Publish assets to R2
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.backfill.outputs.changed == 'true' || steps.about.outputs.changed == 'true'
+        id: publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # A full reconcile re-harvests every family, so og_ids.txt lists the
-          # whole catalog. Publishing that through the delta channel would leave
-          # a manifest with one delta per family, and sync-assets fetches deltas
-          # one wrangler process at a time -- ~1900 of them time the build out.
-          # Reseal the base tarball instead and drop the deltas; --reseed-og is
-          # exactly this case. Skip the delta upload entirely, since the base we
-          # are about to seal already contains every card.
-          node scripts/publish-assets.mjs --daily
-          node scripts/publish-assets.mjs --reseed-og
-          if [ "${{ steps.glyphs.outputs.changed }}" = "true" ]; then
-            node scripts/publish-assets.mjs --reseed-glyphs
-          fi
+          # Publish all immutable objects before switching the manifest once.
+          node scripts/publish-assets.mjs --full
 
       - name: Warn if build-time source data drifted
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.backfill.outputs.changed == 'true' || steps.about.outputs.changed == 'true'
         run: |
           if ! git diff --quiet -- src/data/scripts.json src/data/languages.json; then
             echo "::warning::scripts.json/languages.json changed this run but are not auto-committed. Review and commit them manually:"
@@ -257,7 +241,7 @@ jobs:
           fi
 
       - name: Trigger Cloudflare deploy
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.backfill.outputs.changed == 'true' || steps.about.outputs.changed == 'true'
+        if: steps.publish.outputs.changed == 'true'
         env:
           CLOUDFLARE_DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
         run: |

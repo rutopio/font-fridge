@@ -48,7 +48,9 @@ Two things worth knowing before you run it:
 
 Glyph coverage data and OG images stay in R2 and are not rebuilt by the above; the pages that use them degrade rather than fail, except that an empty glyph index makes the coverage filter match nothing (see above). `src/data/fonts.json` and `src/data/data-manifest.json` are both gitignored; nothing about a data update belongs in git.
 
-Each publish uploads `fonts.json` under a content-hashed key, `fonts/<sha16>.json`, and points the manifest (`manifest/latest.json` in R2) at it; identical content re-publishes to the same key, so there is one object per distinct catalog content (not per day), and a same-day re-run can never overwrite the bytes a prior manifest still names. An R2 lifecycle rule (`expire-fonts-versions`, prefix `fonts/`) expires objects 30 days after creation, so rollback reaches back a month: rewrite the R2 manifest to point at an earlier snapshot. `glyphs/` and `og/` are long-lived base objects and are not covered by the rule.
+Each publish uploads `fonts.json` under a content-hashed key, `fonts/<sha16>.json`, and points the manifest (`manifest/latest.json` in R2) at it. Identical bytes reuse the existing object. OG and glyph changes from a daily harvest are individual content-hashed objects under `og-delta/` and `glyphs-delta/`; the monthly full harvest folds them into new base tarballs. The publisher uploads every new object before switching the manifest once. A failed upload therefore leaves the previous complete snapshot active. The build verifies each referenced checksum before using it. Legacy string-form OG deltas in a version-1 manifest remain readable until the next full harvest.
+
+An R2 lifecycle rule (`expire-fonts-versions`, prefix `fonts/`) expires font snapshots 30 days after creation. The base and delta objects under `glyphs/`, `og/`, `glyphs-delta/`, and `og-delta/` currently have no lifecycle rule; a full harvest clears delta references from the manifest but does not delete old objects. Set up safe garbage collection before their storage grows materially.
 
 ## Building the dataset
 
@@ -139,7 +141,7 @@ After the seed, `scripts.json` / `languages.json` are the only changed git-track
 
 ## Daily incremental update (CI)
 
-`.github/workflows/daily-harvest.yml` runs at 12:00 UTC (and on demand), off the 00:00-UTC midnight peak, where GitHub's scheduler routinely delayed it by ~3h. Instead of re-harvesting everything, it detects only what changed and updates that subset:
+`.github/workflows/daily-harvest.yml` runs at 12:17 UTC (and on demand), off both the 00:00-UTC midnight peak and the top of the hour. Instead of re-harvesting everything, it detects only what changed and updates that subset:
 
 ```bash
 python3 scripts/harvester/fetch_published.py   # refresh Developer API signals
@@ -149,7 +151,7 @@ python3 scripts/harvester/daily_update.py      # harvest new/updated families,
                                                # signals -> og_ids.txt
 ```
 
-New families come from the [google/fonts](https://github.com/google/fonts) GitHub tree; updated ones from a newer `lastModified`; removed ones are flipped to `isPublished=false`. The workflow then re-renders OG cards for `og_ids.txt`, publishes the new `fonts.json` and changed OG images to R2, and rewrites the R2 manifest (`manifest/latest.json`). A no-change day is a no-op. **No git commit happens.** A data-only harvest touches only R2.
+New families come from the [google/fonts](https://github.com/google/fonts) GitHub tree; updated ones from a newer `lastModified`; removed ones are flipped to `isPublished=false`. The workflow pulls only the previous `fonts.json`, then re-renders OG cards and glyph coverage for `og_ids.txt`. The publisher filters that list to published families, uploads their changed files to R2, and switches the manifest once. If the final data and assets match the current manifest, it skips the manifest write and deploy. **No git commit happens.**
 
 Since nothing is pushed, the deploy is triggered explicitly: the workflow POSTs a Cloudflare **Deploy Hook** (`CLOUDFLARE_DEPLOY_HOOK_URL`), which runs a fresh build+deploy whose `pnpm build` re-syncs the R2 assets per the new manifest to regenerate the static catalog. This is the sole deploy path for a data-only day. A real source change (code, or the rarely-changing `scripts.json`/`languages.json`, which stay git-versioned as build-time imports and are **not** auto-committed by the harvest) still deploys the usual way: Cloudflare's Git integration builds from the push. font.chingru.com is served by a dashboard Custom Domain that owns that deployment; `wrangler.jsonc` declares no `routes` and sets `workers_dev`/`preview_urls` to false.
 
@@ -157,6 +159,12 @@ The workflow needs these repository secrets: `GOOGLE_FONTS_API_KEY`, `CLOUDFLARE
 
 ## Monthly full reconcile (CI)
 
-`.github/workflows/full-harvest.yml` runs on the 1st of each month at 00:00 UTC (and on demand) and re-harvests EVERY family (`daily_update.py --full`, ignoring the `lastModified` diff). The daily job covers only the 2nd–31st, so the two never run on the same day; they share the `harvest` concurrency group so an ad-hoc manual full run can't race a daily one either.
+`.github/workflows/full-harvest.yml` runs on the 1st of each month at 00:17 UTC (and on demand) and re-harvests EVERY family (`daily_update.py --full`, ignoring the `lastModified` diff). The daily job covers only the 2nd–31st, so the two never run on the same day; they share the `harvest` concurrency group so an ad-hoc manual full run can't race a daily one either.
 
-Why a full pass exists: the incremental diff never re-fetches an upstream that changed content without bumping `lastModified`, or a family the name-based published join dropped. It also lets a harvest-affecting code change (a new `fonts.json` field, a fixed derivation) reach every family at once. The manual trigger ships exactly that without waiting for the 1st. Otherwise it mirrors the daily job: publishes the dataset + manifest to R2, fires the Deploy Hook, makes **no git commit**; it needs the same secrets and a longer timeout.
+Why a full pass exists: the incremental diff never re-fetches an upstream that changed content without bumping `lastModified`, or a family the name-based published join dropped. It also lets a harvest-affecting code change (a new `fonts.json` field, a fixed derivation) reach every family at once. The manual trigger ships exactly that without waiting for the 1st. It restores the previous OG and glyph assets first because unchanged API-only families do not get re-harvested from the repo, then refreshes repo families, publishes new base tarballs, clears their delta lists, and switches the manifest once. It fires the Deploy Hook only if the published snapshot changed. It makes **no git commit** and needs the same secrets and a longer timeout.
+
+## Why the harvest still runs in GitHub Actions
+
+The scheduled job uses a Python/fontTools harvester, a local TTF cache, Node image rendering, tar packaging, and a full run with a two-hour timeout. A Cloudflare Cron Trigger can schedule a Worker, but moving this job directly into that handler would require rebuilding these filesystem and subprocess steps for the Workers runtime. A Cloudflare Container could run the existing toolchain, but would add image builds and container operations to a pipeline that already works. For now, Actions remains the compute runner; the Deploy Hook is only the final site build when a snapshot actually changes. A future Cloudflare Cron Worker could perform a cheap upstream check and dispatch Actions only when needed, but it would not replace the heavy harvester by itself.
+
+One operational reason to revisit the schedule: GitHub can disable scheduled workflows in a public repository after 60 days without repository activity. Data-only harvests make no commits, so monitor that schedule or eventually move just the trigger to Cloudflare Cron while keeping Actions as the compute runner. See [GitHub's schedule event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).

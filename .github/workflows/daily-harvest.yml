@@ -9,11 +9,11 @@ name: Daily incremental harvest
 
 on:
   schedule:
-    # 2nd–31st at 12:00 UTC. Avoids the 00:00-UTC midnight peak, where GitHub's
-    # scheduler routinely delayed this run by ~3h. The 1st belongs to
+    # 2nd–31st at 12:17 UTC. Avoids both the 00:00-UTC midnight peak and
+    # the top-of-hour queue, where scheduled Actions can be delayed. The 1st belongs to
     # full-harvest.yml (the monthly whole-catalog reconcile), so daily skips it
     # and the two never collide.
-    - cron: "0 12 2-31 * *"
+    - cron: "17 12 2-31 * *"
   workflow_dispatch: # allow manual runs
 
 # Shared with full-harvest.yml so a scheduled daily and an ad-hoc manual full run
@@ -75,16 +75,15 @@ jobs:
           pnpm install --frozen-lockfile
           pip install -r scripts/harvester/requirements.txt
 
-      - name: Pull data assets from R2
+      - name: Pull previous dataset from R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # daily_update.py diffs the harvest against the PREVIOUS fonts.json,
-          # the shrinkage guard stats it, and the OG publisher uploads deltas
-          # from public/og, none of which live in git anymore. Restore them
-          # from R2 (per the manifest) before harvesting.
-          node scripts/sync-assets.mjs
+          # The daily harvest only needs the previous fonts.json. OG cards and
+          # glyph coverage are generated for changed families and uploaded as
+          # individual immutable deltas; the full build restores all assets.
+          node scripts/sync-assets.mjs --fonts-only
 
       - name: Refresh published signals
         env:
@@ -342,23 +341,21 @@ jobs:
           fi
 
       - name: Publish assets to R2
+        id: publish
         if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.gfttf.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # Upload the new fonts.json as fonts/<YYYYMMDD>.json and the changed OG
-          # cards as per-object deltas, then rewrite src/data/data-manifest.json
-          # to point at the new snapshot. Old versions are expired by an R2
-          # lifecycle rule on the fonts/ prefix, not by this step. This runs
-          # AFTER the shrinkage guard (which read the old manifest baseline).
-          node scripts/publish-assets.mjs --daily --og-ids=scripts/harvester/og_ids.txt
-          # glyph coverage has no per-object delta channel (unlike OG): the whole
-          # tarball is re-sealed when any family was harvested this run, so a new
-          # family's coverage actually reaches R2. Rewrites only the manifest's
-          # glyphs entry (fonts/og from the --daily call above are preserved).
+          # Upload immutable font, OG and glyph versions first. Switch the R2
+          # manifest once, after every upload succeeds. No-op if bytes match.
           if [ "${{ steps.glyphs.outputs.changed }}" = "true" ]; then
-            node scripts/publish-assets.mjs --reseed-glyphs
+            node scripts/publish-assets.mjs --daily \
+              --og-ids=scripts/harvester/og_ids.txt \
+              --glyph-ids=scripts/harvester/og_ids.txt
+          else
+            node scripts/publish-assets.mjs --daily \
+              --og-ids=scripts/harvester/og_ids.txt
           fi
 
       # No commit step anymore. The manifest lives in R2 (manifest/latest.json),
@@ -384,7 +381,7 @@ jobs:
           fi
 
       - name: Trigger Cloudflare deploy
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.gfttf.outputs.changed == 'true'
+        if: steps.publish.outputs.changed == 'true'
         env:
           CLOUDFLARE_DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
         run: |
