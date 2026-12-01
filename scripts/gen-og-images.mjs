@@ -20,15 +20,18 @@ const W = 1200;
 const H = 630;
 
 const BG = "#ffffff";
-const FG = "#0a0a0a";
+const FG = "#202020";
 // LogoIcon mark colors as sRGB; resvg can't resolve CSS var().
 const MARK_BG = "#1c1917";
 const MARK_FG = "#fafaf9";
+const WORDMARK_FG = "#0a0a0a";
 
-const PAD_X = 100;
-const NAME_BOX_TOP = 40;
-const NAME_BOX_H = 430;
-const NAME_MAX_SIZE = 200;
+const PAD_X = 80;
+const TITLE_TOP = 206;
+const TITLE_BASELINE = 268;
+const TITLE_MAX_SIZE = 120;
+const TITLE_LINE_GAP = 0.18;
+const TITLE_MAX_LINES = 3;
 
 // Old UA to get .ttf instead of .woff2 (opentype.js can't decompress woff2).
 const UA = "Mozilla/4.0";
@@ -58,9 +61,14 @@ function markSquare(x, y, size, strokeWidth) {
 const PAPER_MONO_B64 = readFileSync(
   resolve(ROOT, "public/fonts/paper-mono.woff2")
 ).toString("base64");
+const HOST_GROTESK_B64 = readFileSync(
+  resolve(ROOT, "public/fonts/host-grotesk.woff2")
+).toString("base64");
 const FONT_FACE =
   `@font-face{font-family:'Paper Mono';` +
-  `src:url(data:font/woff2;base64,${PAPER_MONO_B64}) format('woff2');}`;
+  `src:url(data:font/woff2;base64,${PAPER_MONO_B64}) format('woff2');}` +
+  `@font-face{font-family:'Host Grotesk';` +
+  `src:url(data:font/woff2;base64,${HOST_GROTESK_B64}) format('woff2');}`;
 
 async function fontUrl(family, text) {
   const fam = family.trim().replace(/\s+/g, "+");
@@ -127,72 +135,109 @@ async function loadFont(family, text, tries = 3) {
   throw last;
 }
 
-function centeredText(font, text, { boxX, boxY, boxW, boxH, maxSize }) {
-  const scaleFor = (s) => s / font.unitsPerEm;
-  const glyphs = font.stringToGlyphs(text);
-
-  let advance = 0;
-  for (const g of glyphs) {
-    advance += (g.advanceWidth ?? font.unitsPerEm) * scaleFor(maxSize);
-  }
-  const asc = font.ascender * scaleFor(maxSize);
-  const desc = font.descender * scaleFor(maxSize);
-  const runH = asc - desc;
-
-  const fit = Math.min(1, boxW / advance, boxH / runH);
-  const fontSize = maxSize * fit;
-
-  const path = new opentype.Path();
-  let x = 0;
-  for (const g of glyphs) {
-    path.extend(g.getPath(x, 0, fontSize));
-    x += (g.advanceWidth ?? font.unitsPerEm) * (fontSize / font.unitsPerEm);
-  }
-  const totalW = x;
-  const a = font.ascender * (fontSize / font.unitsPerEm);
-  const d = font.descender * (fontSize / font.unitsPerEm);
-  const h = a - d;
-
-  const tx = boxX + (boxW - totalW) / 2;
-  const ty = boxY + (boxH - h) / 2 + a;
-  return `<path transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)})" d="${path.toPathData(2)}" fill="${FG}"/>`;
+function escapeXml(value) {
+  return value.replace(/[<>&'"]/g, (character) => {
+    const entities = {
+      "<": "&lt;",
+      ">": "&gt;",
+      "&": "&amp;",
+      "'": "&apos;",
+      '"': "&quot;",
+    };
+    return entities[character];
+  });
 }
 
-function wordmark() {
-  const iconSize = 52;
-  const gap = 16;
-  const wordSize = 44;
-  const wordW = WORDMARK.length * wordSize * 0.6;
-
-  const rowCenterY = H - 104;
-  const totalW = iconSize + gap + wordW;
-  const startX = (W - totalW) / 2;
-
-  const icon = markSquare(startX, rowCenterY - iconSize / 2, iconSize, 1.75);
-
-  const wordX = startX + iconSize + gap;
-  const word =
-    `<text x="${wordX.toFixed(2)}" y="${rowCenterY}" text-anchor="start" ` +
-    `dominant-baseline="central" font-family="Paper Mono" font-size="${wordSize}" fill="${FG}">${WORDMARK}</text>`;
-  return icon + word;
+function wrapTitle(text, measure, maxWidth) {
+  const lines = [];
+  let line = "";
+  for (const word of text.trim().split(/\s+/)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (measure(candidate) <= maxWidth) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = "";
+    for (const character of word) {
+      if (line && measure(line + character) > maxWidth) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
-function brandLockup() {
-  const iconSize = 200;
-  const gap = 48;
-  const wordSize = 96;
-  const wordVisualH = wordSize * 0.72;
-  const stackH = iconSize + gap + wordVisualH;
-  const top = (H - stackH) / 2;
+function titleLayout(text, measureAtSize, heightAtSize) {
+  let size = TITLE_MAX_SIZE;
+  let lines;
+  do {
+    lines = wrapTitle(text, (line) => measureAtSize(line, size), W - PAD_X * 2);
+    if (
+      lines.length <= TITLE_MAX_LINES &&
+      heightAtSize(lines, size) <= H - TITLE_TOP - 36
+    )
+      break;
+    size -= 4;
+  } while (size >= 64);
+  return { lines, size };
+}
 
-  const iconX = (W - iconSize) / 2;
-  const icon = markSquare(iconX, top, iconSize, 1.5);
+function headlineText(font, text) {
+  const { lines, size } = titleLayout(
+    text,
+    (line, fontSize) => font.getAdvanceWidth(line, fontSize),
+    (candidate, fontSize) =>
+      candidate.reduce(
+        (height, line) => {
+          const bounds = font.getPath(line, 0, 0, fontSize).getBoundingBox();
+          return height + bounds.y2 - bounds.y1;
+        },
+        (candidate.length - 1) * fontSize * TITLE_LINE_GAP
+      )
+  );
+  let top = TITLE_TOP;
+  return lines
+    .map((line) => {
+      const path = font.getPath(line, 0, 0, size);
+      const bounds = path.getBoundingBox();
+      const tx = PAD_X - bounds.x1;
+      const ty = top - bounds.y1;
+      top += bounds.y2 - bounds.y1 + size * TITLE_LINE_GAP;
+      return `<path transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)})" d="${path.toPathData(2)}" fill="${FG}"/>`;
+    })
+    .join("");
+}
 
-  const wordCenterY = top + iconSize + gap + wordVisualH / 2;
+function headlineFallback(text) {
+  const { lines, size } = titleLayout(
+    text,
+    (line, fontSize) =>
+      [...line].reduce(
+        (sum, character) =>
+          sum + ((character.codePointAt(0) ?? 0) > 255 ? 1 : 0.65),
+        0
+      ) * fontSize,
+    (candidate, fontSize) =>
+      candidate.length * fontSize +
+      (candidate.length - 1) * fontSize * TITLE_LINE_GAP
+  );
+  return lines
+    .map(
+      (line, index) =>
+        `<text x="${PAD_X}" y="${TITLE_BASELINE + index * size * (1 + TITLE_LINE_GAP)}" font-family="Host Grotesk" font-size="${size}" font-weight="600" fill="${FG}">${escapeXml(line)}</text>`
+    )
+    .join("");
+}
+
+function brandHeader() {
+  const icon = markSquare(PAD_X, 78, 44, 1.75);
   const word =
-    `<text x="${W / 2}" y="${wordCenterY.toFixed(2)}" text-anchor="middle" ` +
-    `dominant-baseline="central" font-family="Paper Mono" font-size="${wordSize}" ` +
-    `fill="${FG}">${WORDMARK}</text>`;
+    `<text x="146" y="118" font-family="Paper Mono" font-size="40" ` +
+    `fill="${WORDMARK_FG}">${WORDMARK}</text>`;
   return icon + word;
 }
 
@@ -212,17 +257,12 @@ function toPng(svg) {
     .asPng();
 }
 
-const nameBox = {
-  boxX: PAD_X,
-  boxY: NAME_BOX_TOP,
-  boxW: W - PAD_X * 2,
-  boxH: NAME_BOX_H,
-  maxSize: NAME_MAX_SIZE,
-};
-
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
-  writeFileSync(resolve(OUT_DIR, "_default.png"), toPng(card(brandLockup())));
+  writeFileSync(
+    resolve(OUT_DIR, "_default.png"),
+    toPng(card(brandHeader() + headlineFallback("Explore fonts")))
+  );
   console.log("wrote _default.png");
 
   const force = process.argv.includes("--force");
@@ -252,22 +292,18 @@ async function main() {
     if (n % 100 === 0) console.log(`  …${n}/${fonts.length}`);
     try {
       const font = await loadFont(name, name);
-      const nameSvg = centeredText(font, name, nameBox);
+      const nameSvg = headlineText(font, name);
       writeFileSync(
         resolve(OUT_DIR, `${id}.png`),
-        toPng(card(nameSvg + wordmark()))
+        toPng(card(brandHeader() + nameSvg))
       );
       ok++;
     } catch (err) {
       try {
-        const nameSvg =
-          `<text x="${W / 2}" y="${NAME_BOX_TOP + NAME_BOX_H / 2}" text-anchor="middle" ` +
-          `dominant-baseline="central" font-family="Paper Mono" ` +
-          `font-size="${Math.min(120, (W - PAD_X * 2) / (name.length * 0.6))}" ` +
-          `fill="${FG}">${name.replace(/[<>&]/g, "")}</text>`;
+        const nameSvg = headlineFallback(name);
         writeFileSync(
           resolve(OUT_DIR, `${id}.png`),
-          toPng(card(nameSvg + wordmark()))
+          toPng(card(brandHeader() + nameSvg))
         );
         failed.push({
           id,

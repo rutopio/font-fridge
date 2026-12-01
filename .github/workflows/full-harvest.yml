@@ -26,6 +26,11 @@ on:
         description: "Why run a full re-harvest (shown in the run log)"
         required: false
         default: "manual full re-harvest"
+      refresh_og:
+        description: "Regenerate every OG card, including unchanged API-only families"
+        type: boolean
+        required: false
+        default: false
 
 # Shares the daily job's concurrency group, not a separate one: the two are
 # scheduled onto different days so they never overlap by cron, and sharing the
@@ -50,9 +55,9 @@ jobs:
     # Every harvester step pipes through `tee -a update.log`, and a pipeline's
     # exit status is its LAST command (tee, which always succeeds). Without
     # pipefail a Python traceback -- or a deliberate `sys.exit("ABORT: ...")`
-    # guard -- scrolls past and the job marches on to publish + deploy. Seen
-    # 2026-08-18: backfill_upstream_activity.py died on a truncated GraphQL
-    # response at 900/1302 repos and the run still deployed, green.
+    # guard -- scrolls past and the job marches on to publish. Seen 2026-08-18:
+    # backfill_upstream_activity.py died on a truncated GraphQL response and
+    # the run still published a partial dataset, green.
     defaults:
       run:
         shell: bash -eo pipefail {0}
@@ -168,9 +173,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/shrinkage-guard.mjs
 
-      - name: Regenerate OG cards for newly harvested families
+      - name: Regenerate OG cards
         run: |
-          if [ -s scripts/harvester/og_ids.txt ]; then
+          if [ "${{ inputs.refresh_og }}" = "true" ]; then
+            node scripts/gen-og-images.mjs --force
+          elif [ -s scripts/harvester/og_ids.txt ]; then
             node scripts/gen-og-images.mjs --ids=scripts/harvester/og_ids.txt
           else
             echo "no families re-harvested; OG cards unchanged"
