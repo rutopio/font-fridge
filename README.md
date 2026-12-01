@@ -25,17 +25,17 @@ Hosted on ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-
 
 </div>
 
-File-based routing on Cloudflare Workers, with a **static JSON catalog** built from `src/data/fonts.json` and served as CDN-cached assets, with no database (see [docs/data-pipeline.md](docs/data-pipeline.md)). A **Python harvester** (`scripts/harvester`) builds the dataset from the [Google Fonts](https://fonts.google.com) catalog and [`gflanguages`](https://github.com/googlefonts/lang).
+File-based routing on Cloudflare Workers, with a **JSON catalog** served from an indexed R2 snapshot and cached at the edge. A **Python harvester** (`scripts/harvester`) builds the dataset from the [Google Fonts](https://fonts.google.com) catalog and [`gflanguages`](https://github.com/googlefonts/lang). The build also includes static catalog files as a fallback before the first R2 snapshot is published; see [docs/data-pipeline.md](docs/data-pipeline.md).
 
 ## Development
 
 ```bash
 pnpm install
-pnpm pull:data    # fetch the data assets from R2 (first clone only)
+pnpm pull:data    # fetch the current data assets from R2
 pnpm dev          # vite dev server on :3000
 ```
 
-`pnpm pull:data` needs a `CLOUDFLARE_API_TOKEN` with R2 read on the `fontcolle-assets` bucket, which only the maintainers have: see [docs/data-pipeline.md](docs/data-pipeline.md). **Outside contributors skip it.** `pnpm build` falls back to a committed 30-family sample, so `pnpm build && pnpm dev` runs with no Cloudflare account or API key. Details, and how to harvest more families, in [Running without R2 access](docs/data-pipeline.md#running-without-r2-access).
+Use Node.js 24 or later and the pnpm version pinned in `package.json`. `pnpm pull:data` needs `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with R2 read access to the `fontcolle-assets` bucket, which only the maintainers have: see [docs/data-pipeline.md](docs/data-pipeline.md). **Outside contributors skip it.** `pnpm build` falls back to a committed 30-family sample, so `pnpm build && pnpm dev` runs with no Cloudflare account or API key. Details, and how to harvest more families, in [Running without R2 access](docs/data-pipeline.md#running-without-r2-access).
 
 `pnpm check` runs Biome (with `--write`) then `tsc --noEmit`; run it before committing. `pnpm build` produces the Workers bundle in `dist/`.
 
@@ -47,7 +47,7 @@ pnpm dev          # vite dev server on :3000
 | `pnpm test`   | Vitest                                                    |
 | `pnpm gen:og` | Render per-font Open Graph images to `public/og/`         |
 
-The font data is read-only, identical for every visitor, and refreshed once a day, so the app serves it as static JSON rather than querying a database. `pnpm build` slices `src/data/fonts.json` into the files the site fetches (`scripts/gen-catalog.mjs`), so a plain `pnpm dev` / `pnpm build` needs no database setup.
+The font data is read-only and identical for every visitor, so the app serves generated JSON rather than querying a database. `pnpm build` slices `src/data/fonts.json` into fallback files (`scripts/gen-catalog.mjs`); the production Worker serves the current R2 snapshot at those same paths. A plain `pnpm dev` / `pnpm build` needs no database setup.
 
 ## Data pipeline
 
@@ -56,11 +56,11 @@ The dataset (harvest → R2 storage → site snapshot) is documented separately:
 - **[docs/data-pipeline.md](docs/data-pipeline.md)**: where the data lives, running without R2 access, building the dataset, bootstrapping from scratch, and the daily incremental CI update.
 - **[src/data/README.md](src/data/README.md)**: provenance of each data file and each `fonts.json` field.
 
-The short version: `fonts.json` (~21 MB) and the manifest pointer live in R2, not git; the daily workflow harvests only what changed and publishes an indexed site snapshot to R2. The Worker reads it without a data-only deployment or commit. Forks with no R2 access build against a committed 30-family sample.
+The short version: `fonts.json`, OG cards, glyph coverage, and the manifest pointer live in R2, not git. GitHub Actions runs a daily incremental harvest and a monthly full reconcile. When data changes, the workflow uploads an indexed site snapshot and switches the manifest after the uploads succeed. The Worker reads the latest snapshot without a data-only commit or deployment. Source changes deploy through Cloudflare's Git integration. Forks with no R2 access build against a committed 30-family sample.
 
 ## Open Graph images
 
-Each published family has a share card at `public/og/<id>.png` with the family name set **in its own typeface** (traced to a path at build time via the [CSS2 API](https://developers.google.com/fonts/docs/css2) + [opentype.js](https://github.com/opentypejs/opentype.js), rasterized with [resvg](https://github.com/yisibl/resvg-js)). `pnpm gen:og` renders them all (`--force` re-renders existing; `--ids=<file>` restricts to a subset). The per-font route wires `og:image`; the daily workflow re-renders only changed families and uploads only the changed images to R2.
+Each published family has a share card at `/og/<id>.png` with the family name set **in its own typeface** (traced to a path at build time via the [CSS2 API](https://developers.google.com/fonts/docs/css2) + [opentype.js](https://github.com/opentypejs/opentype.js), rasterized with [resvg](https://github.com/yisibl/resvg-js)). `pnpm gen:og` writes local cards to `public/og/` (`--force` re-renders existing; `--ids=<file>` restricts to a subset). The per-font route wires `og:image`; the daily workflow re-renders only changed families. After changing the card layout, manually run **Full harvest** with `refresh_og` enabled to publish every card, including unchanged families.
 
 ## Contributing
 
