@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { ROOT, r2Get, r2GetManifest, sha256File } from "./lib/r2.mjs";
 import { extractTar } from "./lib/tar.mjs";
@@ -21,11 +21,15 @@ const SCRATCH = path.join(ROOT, ".r2-tmp");
 const MAX_DELTAS = 300;
 // A full harvest can fold an over-full delta list into fresh base tarballs.
 const ALLOW_MANY_DELTAS = process.argv.includes("--allow-many-deltas");
-// Harvest only needs the previous dataset. Pulling and extracting both asset
-// tarballs on every daily run wastes time; the build still restores everything.
+// A daily harvest needs the previous dataset and glyph coverage index input.
+// Existing site snapshots avoid restoring the full OG bundle each day.
 const FONTS_ONLY = process.argv.includes("--fonts-only");
+const FOR_HARVEST = process.argv.includes("--for-harvest");
 
 const manifest = r2GetManifest();
+if (FOR_HARVEST && process.env.GITHUB_OUTPUT) {
+  appendFileSync(process.env.GITHUB_OUTPUT, `bootstrap=${!manifest.site}\n`);
+}
 mkdirSync(SCRATCH, { recursive: true });
 
 r2Get(manifest.fonts.key, FONTS_JSON);
@@ -59,7 +63,7 @@ if (!FONTS_ONLY) {
     );
   }
 
-  {
+  if (!FOR_HARVEST || !manifest.site) {
     const tar = path.join(SCRATCH, "og.tar.gz");
     r2Get(manifest.og.base.key, tar);
     verify(tar, manifest.og.base.sha256, "og.tar.gz");

@@ -1,4 +1,5 @@
 import serverEntry from "@tanstack/react-start/server-entry";
+import { siteAssetFetch, siteVersion } from "@/lib/fonts/site-data";
 import type { FontRecord } from "@/lib/fonts/types";
 import { mcpEndpoint } from "@/mcp/server";
 
@@ -27,20 +28,26 @@ const HOME_SWR_SECONDS = 3600;
 declare const __BUILD_ID__: string;
 declare const __DATA_VERSION__: string;
 
-async function resolveCatalogUrl(signal?: AbortSignal): Promise<string> {
+async function resolveCatalogUrl(env: Env): Promise<string> {
   try {
-    const m = await fetch("/catalog-manifest.json", { signal });
+    const m = await siteAssetFetch(
+      new Request(`${BASE_URL}/catalog-manifest.json`),
+      env
+    );
     if (!m.ok) return "/catalog.json";
     const { path } = (await m.json()) as { path?: string };
     return path ?? "/catalog.json";
-  } catch (err) {
+  } catch {
     return "/catalog.json";
   }
 }
 
-async function generateSitemap(): Promise<string> {
-  const catalogUrl = await resolveCatalogUrl();
-  const res = await fetch(new URL(catalogUrl, BASE_URL));
+async function generateSitemap(env: Env): Promise<string> {
+  const catalogUrl = await resolveCatalogUrl(env);
+  const res = await siteAssetFetch(
+    new Request(new URL(catalogUrl, BASE_URL)),
+    env
+  );
   if (!res.ok) throw new Error(`catalog fetch failed: ${res.status}`);
   const fonts = (await res.json()) as FontRecord[];
 
@@ -95,6 +102,26 @@ function isCacheableDetail(url: URL): boolean {
   );
 }
 
+const DATA_FILES = new Set([
+  "/catalog.json",
+  "/catalog-manifest.json",
+  "/catalog-first.json",
+  "/catalog-slim.json",
+  "/designer-index.json",
+  "/glyph-index.json",
+  "/llms.txt",
+]);
+
+function isDataAsset(pathname: string): boolean {
+  return (
+    DATA_FILES.has(pathname) ||
+    pathname.startsWith("/catalog/") ||
+    pathname.startsWith("/catalog-v/") ||
+    pathname.startsWith("/glyphs/") ||
+    pathname.startsWith("/og/")
+  );
+}
+
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -110,14 +137,17 @@ export default {
     ...args: Parameters<typeof serverEntry.fetch>
   ): Promise<Response> {
     const request = args[0] as Request;
-    const assets = (args[1] as { ASSETS?: { fetch: typeof fetch } })?.ASSETS;
+    const env = args[1] as Env;
+    const url = new URL(request.url);
+    if (isDataAsset(url.pathname)) return siteAssetFetch(request, env);
 
-    const mcp = await mcpEndpoint(request, assets);
+    const mcp = await mcpEndpoint(request, {
+      fetch: (assetRequest) => siteAssetFetch(assetRequest, env),
+    });
     if (mcp) return mcp;
 
-    const url = new URL(request.url);
     if (url.pathname === "/sitemap.xml") {
-      const xml = await generateSitemap();
+      const xml = await generateSitemap(env);
       return new Response(xml, {
         status: 200,
         headers: {
@@ -130,9 +160,10 @@ export default {
     const accept = request.headers?.get?.("accept") ?? "";
     if (accept.includes("text/markdown") && !accept.includes("text/html")) {
       const url = new URL(request.url);
-      const llms = assets
-        ? await assets.fetch(new Request(new URL("/llms.txt", url)))
-        : undefined;
+      const llms = await siteAssetFetch(
+        new Request(new URL("/llms.txt", url)),
+        env
+      );
       const body = llms?.ok
         ? await llms.text()
         : "# FontFridge\n\nSee /llms.txt";
@@ -156,8 +187,16 @@ export default {
       import.meta.env.PROD &&
       (isCacheableHome || (isGet && isCacheableDetail(url)));
     const cache = (caches as unknown as { default: Cache }).default;
+    const currentDataVersion = isCacheablePage
+      ? ((await siteVersion(env)) ?? __DATA_VERSION__)
+      : __DATA_VERSION__;
     const key = isCacheablePage
-      ? cacheKey(request, isCacheableHome ? __BUILD_ID__ : __DATA_VERSION__)
+      ? cacheKey(
+          request,
+          isCacheableHome
+            ? `${__BUILD_ID__}-${currentDataVersion}`
+            : currentDataVersion
+        )
       : request;
     if (isCacheablePage) {
       const hit = await cache.match(key);

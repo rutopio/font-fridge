@@ -3,9 +3,8 @@ name: Daily incremental harvest
 # Detects Google Fonts families that were added / updated / removed since the
 # last run, re-harvests only that subset, refreshes catalog signals for all
 # families, regenerates OG cards for changed families, publishes the dataset AND
-# the manifest pointer to R2, then triggers a Cloudflare Deploy Hook. A data-only
-# day makes NO git commit. The site serves a static catalog built from
-# src/data/fonts.json at deploy time (no database). See tasks/todo.md.
+# the manifest pointer to R2. A data-only day makes NO git commit or Worker
+# deployment: the Worker reads the current indexed site snapshot from R2.
 
 on:
   schedule:
@@ -27,9 +26,6 @@ concurrency:
 #    / glyphs AND the manifest (manifest/latest.json) all live in the
 #    fontcolle-assets R2 bucket now; git holds no data at all. The Pull/Publish
 #    steps call `wrangler r2 object put/get`; without R2 permission they fail.
-#  - CLOUDFLARE_DEPLOY_HOOK_URL: a Cloudflare Deploy Hook for the font-fridge
-#    Worker. The "Trigger Cloudflare deploy" step POSTs it to redeploy, since no
-#    git push happens on a data-only day to drive the Git integration.
 
 # Read-only: this workflow no longer commits (the manifest moved to R2). The
 # "Warn if build-time source data drifted" step only reads the working tree.
@@ -43,9 +39,9 @@ jobs:
     # Every harvester step pipes through `tee -a update.log`, and a pipeline's
     # exit status is its LAST command (tee, which always succeeds). Without
     # pipefail a Python traceback -- or a deliberate `sys.exit("ABORT: ...")`
-    # guard -- scrolls past and the job marches on to publish + deploy. Seen
-    # 2026-08-18: backfill_upstream_activity.py died on a truncated GraphQL
-    # response at 900/1302 repos and the run still deployed, green.
+    # guard -- scrolls past and the job marches on to publish. Seen 2026-08-18:
+    # backfill_upstream_activity.py died on a truncated GraphQL response and
+    # the run still published a partial dataset, green.
     defaults:
       run:
         shell: bash -eo pipefail {0}
@@ -75,15 +71,15 @@ jobs:
           pnpm install --frozen-lockfile
           pip install -r scripts/harvester/requirements.txt
 
-      - name: Pull previous dataset from R2
+      - name: Pull previous dataset and glyph index inputs from R2
+        id: pull
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # The daily harvest only needs the previous fonts.json. OG cards and
-          # glyph coverage are generated for changed families and uploaded as
-          # individual immutable deltas; the full build restores all assets.
-          node scripts/sync-assets.mjs --fonts-only
+          # Site snapshots let us skip the full OG bundle. Glyph coverage is
+          # restored so the newly generated glyph index remains complete.
+          node scripts/sync-assets.mjs --for-harvest
 
       - name: Refresh published signals
         env:
@@ -133,7 +129,7 @@ jobs:
           # Combined change signal, the single gate the downstream steps read:
           # true when EITHER the repo diff (update step) OR this supplement moved
           # something. Repo-quiet days on which only an apiOnly family bumped must
-          # still deploy.
+          # still publish.
           if [ "${{ steps.update.outputs.changed }}" = "true" ] \
              || grep -qE "^supplement-changed=[1-9]" update.log; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -162,7 +158,7 @@ jobs:
           # Runs unconditionally, not behind supplement.outputs.changed: these
           # sources update on their own cadence. All scripts are idempotent.
           #
-          # Checksum around them so an upstream-only day still deploys: without
+          # Checksum around them so an upstream-only day still publishes: without
           # this the refreshed fonts.json would sit on the runner unpublished, and
           # every later run would redo the same work forever.
           before=$(shasum -a 256 src/data/fonts.json | cut -d' ' -f1)
@@ -225,7 +221,7 @@ jobs:
         run: |
           # A harvest that loses 20%+ of the dataset almost certainly means an
           # upstream fetch failed, not a real removal. Fail before publishing so
-          # a corrupt dataset never deploys. fonts.json no longer lives in git,
+          # a corrupt dataset never publishes. fonts.json no longer lives in git,
           # so the guard compares the new local fonts.json against the byte count
           # recorded in the CURRENT manifest (still the previous version, this
           # runs BEFORE the Publish step rewrites it).
@@ -342,13 +338,13 @@ jobs:
 
       - name: Publish assets to R2
         id: publish
-        if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.gfttf.outputs.changed == 'true'
+        if: steps.pull.outputs.bootstrap == 'true' || steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true' || steps.gfttf.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # Upload immutable font, OG and glyph versions first. Switch the R2
-          # manifest once, after every upload succeeds. No-op if bytes match.
+          # Upload immutable font, OG, glyph and site data versions first. Switch
+          # the R2 manifest once, after every upload succeeds. No-op if bytes match.
           if [ "${{ steps.glyphs.outputs.changed }}" = "true" ]; then
             node scripts/publish-assets.mjs --daily \
               --og-ids=scripts/harvester/og_ids.txt \
@@ -358,11 +354,8 @@ jobs:
               --og-ids=scripts/harvester/og_ids.txt
           fi
 
-      # No commit step anymore. The manifest lives in R2 (manifest/latest.json),
-      # rewritten by the Publish step above, so a data-only harvest produces ZERO
-      # git commits — killing the daily "chore: daily incremental font catalog
-      # update" noise. Deploy is triggered explicitly below via a Cloudflare
-      # Deploy Hook instead of by a git push.
+      # No commit or deploy step: the Worker reads the current site snapshot
+      # from R2. Code changes continue to deploy via Cloudflare Git integration.
 
       - name: Warn if build-time source data drifted
         if: steps.supplement.outputs.changed == 'true' || steps.classify.outputs.changed == 'true' || steps.upstream.outputs.changed == 'true'
@@ -372,29 +365,10 @@ jobs:
           # they stay git-versioned. They change very rarely. A harvest is not
           # allowed to auto-commit them (that reintroduced the daily commit); if
           # one drifts, surface it so a human ships it in a normal commit. The
-          # deploy below still goes out with the R2 data update regardless.
+          # R2 data update still goes out regardless.
           if ! git diff --quiet -- src/data/scripts.json src/data/languages.json; then
             echo "::warning::scripts.json/languages.json changed this run but are not auto-committed. Review and commit them manually:"
             git --no-pager diff --stat -- src/data/scripts.json src/data/languages.json
           else
             echo "build-time source data unchanged"
           fi
-
-      - name: Trigger Cloudflare deploy
-        if: steps.publish.outputs.changed == 'true'
-        env:
-          CLOUDFLARE_DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
-        run: |
-          # The R2 data (fonts snapshot, OG deltas, glyphs, and the manifest
-          # pointer) is now current, but nothing pushed to git, so Cloudflare's
-          # Git integration won't build. Fire the Deploy Hook to run a fresh
-          # build+deploy, which re-syncs the R2 assets per the new manifest. This
-          # is the sole deploy path for a data-only day. (A real source change —
-          # scripts.json etc., committed by a human — still deploys via the Git
-          # integration on push, same as any code change.)
-          if [ -z "$CLOUDFLARE_DEPLOY_HOOK_URL" ]; then
-            echo "::error::CLOUDFLARE_DEPLOY_HOOK_URL secret is not set; cannot deploy the R2 update"
-            exit 1
-          fi
-          curl -fsS -X POST "$CLOUDFLARE_DEPLOY_HOOK_URL" | tee deploy-hook.log
-          echo "deploy hook fired"

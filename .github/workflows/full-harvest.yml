@@ -12,8 +12,8 @@ name: Full harvest
 # code change (a new fonts.json field, a fixed derivation) to every family — so
 # the manual trigger is here for shipping exactly that without waiting for the 1st.
 #
-# Like the daily job it publishes the dataset + manifest to R2 and fires the
-# Cloudflare Deploy Hook; it makes NO git commit. See daily-harvest.yml for the
+# Like the daily job it publishes the dataset and site snapshot to R2; it makes
+# NO git commit or Worker deployment. See daily-harvest.yml for the
 # per-step rationale — this file mirrors it, differing only in schedule (monthly)
 # and that the harvest is ALWAYS --full.
 
@@ -37,7 +37,6 @@ concurrency:
 # PREREQUISITES (identical to daily-harvest.yml):
 #  - CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID: R2 read+write.
 #  - GOOGLE_FONTS_API_KEY: the webfonts + metadata endpoints.
-#  - CLOUDFLARE_DEPLOY_HOOK_URL: redeploy after the R2 update (no git push).
 
 permissions:
   contents: read
@@ -239,15 +238,3 @@ jobs:
           else
             echo "build-time source data unchanged"
           fi
-
-      - name: Trigger Cloudflare deploy
-        if: steps.publish.outputs.changed == 'true'
-        env:
-          CLOUDFLARE_DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -z "$CLOUDFLARE_DEPLOY_HOOK_URL" ]; then
-            echo "::error::CLOUDFLARE_DEPLOY_HOOK_URL secret is not set; cannot deploy the R2 update"
-            exit 1
-          fi
-          curl -fsS -X POST "$CLOUDFLARE_DEPLOY_HOOK_URL" | tee deploy-hook.log
-          echo "deploy hook fired"

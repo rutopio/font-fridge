@@ -51,12 +51,12 @@ The font data is read-only, identical for every visitor, and refreshed once a da
 
 ## Data pipeline
 
-The dataset (harvest → R2 storage → build → deploy) is documented separately:
+The dataset (harvest → R2 storage → site snapshot) is documented separately:
 
 - **[docs/data-pipeline.md](docs/data-pipeline.md)**: where the data lives, running without R2 access, building the dataset, bootstrapping from scratch, and the daily incremental CI update.
 - **[src/data/README.md](src/data/README.md)**: provenance of each data file and each `fonts.json` field.
 
-The short version: `fonts.json` (~21 MB) and the manifest pointer live in R2, not git; the daily workflow harvests only what changed, publishes to R2, and fires a Cloudflare Deploy Hook. A data-only day makes zero commits. Forks with no R2 access build against a committed 30-family sample.
+The short version: `fonts.json` (~21 MB) and the manifest pointer live in R2, not git; the daily workflow harvests only what changed and publishes an indexed site snapshot to R2. The Worker reads it without a data-only deployment or commit. Forks with no R2 access build against a committed 30-family sample.
 
 ## Open Graph images
 

@@ -134,19 +134,15 @@ interface AssetsBinding {
   fetch: (request: Request) => Promise<Response>;
 }
 
-let catalogCache: SlimFont[] | undefined;
-
 async function loadCatalog(
   assets: AssetsBinding,
   origin: string
 ): Promise<SlimFont[]> {
-  if (catalogCache) return catalogCache;
   const res = await assets.fetch(
     new Request(new URL("/catalog-slim.json", origin))
   );
   if (!res.ok) throw new Error(`catalog unavailable (${res.status})`);
-  catalogCache = (await res.json()) as SlimFont[];
-  return catalogCache;
+  return (await res.json()) as SlimFont[];
 }
 
 function summariseSlim(font: SlimFont) {

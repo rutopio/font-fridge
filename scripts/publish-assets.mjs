@@ -8,6 +8,7 @@ import {
   sha256File,
 } from "./lib/r2.mjs";
 import { makeTar } from "./lib/tar.mjs";
+import { publishSiteSnapshot } from "./publish-site-snapshot.mjs";
 
 const FONTS_JSON = path.join(ROOT, "src/data/fonts.json");
 const GLYPHS_DIR = path.join(ROOT, "public/glyphs");
@@ -110,20 +111,24 @@ function publishResult(previous, next) {
   }
 }
 
-function seed() {
+async function seed() {
+  assertFullAssets();
   const fonts = putFontsVersion();
   const glyphs = putBaseTarball(GLYPHS_DIR, "glyphs");
   const ogBase = putBaseTarball(OG_DIR, "og");
+  const site = await publishSiteSnapshot(null, { full: true });
   publishResult(null, {
     version: 2,
     fonts,
     glyphs: { ...glyphs, deltas: [] },
     og: { base: ogBase, deltas: [] },
+    site,
   });
 }
 
-function daily(ogIdsFile, glyphIdsFile) {
+async function daily(ogIdsFile, glyphIdsFile) {
   const previous = r2GetManifest();
+  if (!previous.site) assertFullAssets();
   const fonts = putFontsVersion(previous.fonts);
   const published = publishedIds();
   const activeIds = (file) => readIds(file).filter((id) => published.has(id));
@@ -141,27 +146,34 @@ function daily(ogIdsFile, glyphIdsFile) {
     "glyphs",
     "json"
   );
+  const site = await publishSiteSnapshot(previous.site, {
+    full: false,
+    idsFile: ogIdsFile,
+  });
   publishResult(previous, {
     ...previous,
     version: 2,
     fonts,
     glyphs: { ...previous.glyphs, deltas: glyphDeltas },
     og: { ...previous.og, deltas: ogDeltas },
+    site,
   });
 }
 
-function full() {
+async function full() {
   const previous = r2GetManifest();
   assertFullAssets();
   const fonts = putFontsVersion(previous.fonts);
   const glyphs = putBaseTarball(GLYPHS_DIR, "glyphs", previous.glyphs);
   const ogBase = putBaseTarball(OG_DIR, "og", previous.og.base);
+  const site = await publishSiteSnapshot(previous.site, { full: true });
   publishResult(previous, {
     ...previous,
     version: 2,
     fonts,
     glyphs: { ...glyphs, deltas: [] },
     og: { base: ogBase, deltas: [] },
+    site,
   });
 }
 
@@ -169,10 +181,10 @@ const args = process.argv.slice(2);
 const value = (name) =>
   args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
 
-if (args.includes("--seed")) seed();
+if (args.includes("--seed")) await seed();
 else if (args.includes("--daily"))
-  daily(value("--og-ids"), value("--glyph-ids"));
-else if (args.includes("--full")) full();
+  await daily(value("--og-ids"), value("--glyph-ids"));
+else if (args.includes("--full")) await full();
 else {
   console.error(
     "usage: publish-assets.mjs --seed | --daily [--og-ids=<file>] [--glyph-ids=<file>] | --full"

@@ -27,8 +27,23 @@
   // output.
   "assets": {
     "directory": "./dist/client",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/catalog.json",
+      "/catalog-manifest.json",
+      "/catalog-first.json",
+      "/catalog-slim.json",
+      "/catalog/*",
+      "/catalog-v/*",
+      "/designer-index.json",
+      "/glyph-index.json",
+      "/glyphs/*",
+      "/og/*",
+      "/llms.txt",
+      "/sitemap.xml"
+    ]
   },
+  "r2_buckets": [{ "binding": "FONT_DATA", "bucket_name": "fontcolle-assets" }],
   // Logs and traces are each opted in explicitly rather than via the top-level
   // `enabled` switch, so adding a future signal type stays a deliberate choice
   // instead of being turned on implicitly. The per-signal `enabled` takes
