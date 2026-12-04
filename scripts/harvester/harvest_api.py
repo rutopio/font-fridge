@@ -7,12 +7,9 @@ import json
 import os
 import re
 import sys
-import urllib.request
 
 import harvest
 import langcov
-
-API = "https://www.googleapis.com/webfonts/v1/webfonts"
 
 EXCLUDE_PREFIXES = ("Material Icons", "Material Symbols")
 
@@ -20,12 +17,6 @@ EXCLUDE_PREFIXES = ("Material Icons", "Material Symbols")
 def family_dir(name):
     """Synthesize a stable repo-style dir key from a display name."""
     return re.sub(r"[^a-z0-9]", "", name.lower())
-
-
-def fetch_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read().decode("utf-8"))
 
 
 def build_record(item):

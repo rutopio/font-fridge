@@ -8,16 +8,14 @@ import os
 import sys
 import urllib.request
 
-API = "https://www.googleapis.com/webfonts/v1/webfonts"
+from google_api import fetch_json, webfonts_url
+
 METADATA = "https://fonts.google.com/metadata/fonts"
 
 
 def fetch_sorted(api_key, sort):
     """Return the API's family list for a given sort, in order."""
-    url = f"{API}?key={api_key}&sort={sort}"
-    req = urllib.request.Request(url, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    data = fetch_json(webfonts_url(api_key, sort=sort), api_key)
     return data.get("items", [])
 
 

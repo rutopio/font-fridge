@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 
 import daily_update
+import google_api
 import harvest
 import harvest_api
 from to_dataset import apply_published_signals, load_published_map, to_record
@@ -19,7 +20,6 @@ from to_dataset import apply_published_signals, load_published_map, to_record
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATASET = os.path.join(HERE, "..", "..", "src", "data", "fonts.json")
 CACHE = os.path.join(HERE, "ttf_cache")
-API = harvest_api.API
 # Unofficial metadata endpoint (webfonts v1 omits designer/license).
 METADATA = "https://fonts.google.com/metadata/fonts"
 
@@ -115,7 +115,9 @@ def main():
     if not key:
         sys.exit("error: set GOOGLE_FONTS_API_KEY")
 
-    api = harvest_api.fetch_json(f"{API}?key={key}&capability=VF&sort=alpha")
+    api = google_api.fetch_json(
+        google_api.webfonts_url(key, capability="VF", sort="alpha"), key
+    )
     all_items = {it["family"]: it for it in api.get("items", [])}
     items, repo_dirs = wanted_families(all_items)
     print(f"API-only families (webfonts {len(all_items)} minus repo): "
