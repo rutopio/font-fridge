@@ -1,0 +1,6 @@
+{
+  "kind": "worker",
+  "cloudflareProject": "font-fridge",
+  "skipFontPreload": true,
+  "license": "standard"
+}
