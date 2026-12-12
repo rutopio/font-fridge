@@ -8,6 +8,8 @@ export function getRouter() {
 
   const router = createTanStackRouter({
     routeTree,
+    // The Worker redirects published variants. Let unmatched URLs render their 404 directly.
+    trailingSlash: import.meta.env.SSR ? "preserve" : "never",
     context: { queryClient },
 
     scrollRestoration: false,
