@@ -1,6 +1,6 @@
 import serverEntry from "@tanstack/react-start/server-entry";
 import { siteAssetFetch, siteVersion } from "@/lib/fonts/site-data";
-import { fontSitemap } from "@/lib/fonts/sitemap";
+import { fontSitemap, STATIC_FONT_PAGES } from "@/lib/fonts/sitemap";
 import { TAB_SLUGS } from "@/lib/fonts/tab-slugs";
 import { mcpEndpoint } from "@/mcp/server";
 
@@ -41,6 +41,20 @@ function cacheKey(request: Request, version: string): Request {
 const DETAIL_CACHE_SECONDS = 86400;
 const DETAIL_SWR_SECONDS = 604800;
 const DETAIL_TAB_SLUGS = new Set<string>(TAB_SLUGS);
+
+const TRAILING_SLASHES_RE = /\/+$/;
+const FONT_DETAIL_RE = /^\/([a-z]+)\/([a-z0-9_-]+)$/;
+
+async function isPublishedPage(path: string, env: Env): Promise<boolean> {
+  if (STATIC_FONT_PAGES.includes(path)) return true;
+  const match = FONT_DETAIL_RE.exec(path);
+  if (!match || !DETAIL_TAB_SLUGS.has(match[1])) return false;
+  const asset = await siteAssetFetch(
+    new Request(`${BASE_URL}/catalog/${match[2]}.json`, { method: "HEAD" }),
+    env
+  );
+  return asset.ok && (asset.headers.get("content-type") ?? "").includes("json");
+}
 
 function isCacheableDetail(url: URL): boolean {
   if (url.search !== "") return false;
@@ -87,6 +101,14 @@ export default {
     const request = args[0] as Request;
     const env = args[1] as Env;
     const url = new URL(request.url);
+    if (request.method === "GET" || request.method === "HEAD") {
+      const path =
+        url.pathname.toLowerCase().replace(TRAILING_SLASHES_RE, "") || "/";
+      if (path !== url.pathname && (await isPublishedPage(path, env))) {
+        url.pathname = path;
+        return Response.redirect(url.href, 301);
+      }
+    }
     if (isDataAsset(url.pathname)) return siteAssetFetch(request, env);
 
     const mcp = await mcpEndpoint(request, {

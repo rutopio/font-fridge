@@ -1,7 +1,15 @@
 import { TAB_SLUGS } from "./tab-slugs.ts";
 
+export const STATIC_FONT_PAGES = [
+  "/",
+  "/families",
+  "/about",
+  "/contact",
+  "/privacy",
+];
+
 export function fontSitemap(origin: string, fonts: { id: string }[]): string {
-  const paths = ["/", "/families", "/about", "/contact", "/privacy"];
+  const paths = [...STATIC_FONT_PAGES];
   for (const { id } of fonts) {
     for (const tab of TAB_SLUGS)
       paths.push(`/${tab}/${encodeURIComponent(id)}`);
