@@ -73,6 +73,12 @@ export function PreviewBar({
 
   return (
     <div className="flex flex-1 items-end gap-2">
+      <a
+        className="my-auto shrink-0 text-muted-foreground text-xs hover:underline"
+        href="/families"
+      >
+        Family index
+      </a>
       <textarea
         dir="auto"
         rows={1}

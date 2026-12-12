@@ -1,37 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { fontSitemap } from "../src/lib/fonts/sitemap.ts";
 import { SITE_DESCRIPTION, SITE_NAME } from "../src/lib/site-meta.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-
-const fontSlug = (name) => name.replace(/ /g, "_");
-
-const lastmodOf = (f) => {
-  if (typeof f.modifiedMs === "number" && Number.isFinite(f.modifiedMs)) {
-    return new Date(f.modifiedMs).toISOString().slice(0, 10);
-  }
-  if (
-    typeof f.dateAdded === "string" &&
-    /^\d{4}-\d{2}-\d{2}/.test(f.dateAdded)
-  ) {
-    return f.dateAdded.slice(0, 10);
-  }
-  return undefined;
-};
-
-const xmlEscape = (s) =>
-  s.replace(
-    /[<>&'"]/g,
-    (c) =>
-      ({
-        "<": "&lt;",
-        ">": "&gt;",
-        "&": "&amp;",
-        "'": "&apos;",
-        '"': "&quot;",
-      })[c]
-  );
 
 const vocab = (fonts, pick) => {
   const seen = new Set();
@@ -84,9 +57,9 @@ ${SITE_NAME} is a web app for browsing and comparing ${fonts.length.toLocaleStri
 
 - [Slim catalog](${siteUrl}/catalog-slim.json) (~2 MB): **start here.** A JSON array of every published family, projected to the fields queries actually filter and rank on. Fits in a large context window.
 - [Full catalog](${siteUrl}/catalog.json) (~13 MB): the complete \`FontRecord[]\`, adding per-axis ranges, named instances, per-family language lists, and about/version prose. Use only when the slim catalog lacks a field you need.
-- [Per-font record](${siteUrl}/catalog/<id>.json): one full \`FontRecord\`, e.g. \`/catalog/roboto_slab.json\`. Here \`<id>\` is the lowercased family name with spaces removed.
+- [Per-font record](${siteUrl}/catalog/<id>.json): one full \`FontRecord\`, e.g. \`/catalog/robotoslab.json\`. Here \`<id>\` is the lowercased family name with spaces removed.
 - [Designer index](${siteUrl}/designer-index.json): \`{id, name, designer}[]\`, for grouping families by designer.
-- [Sitemap](${siteUrl}/sitemap.xml): one canonical URL per font family.
+- [Sitemap](${siteUrl}/sitemap.xml): public pages and each font family’s seven views.
 
 No authentication, no rate limit.
 
@@ -103,7 +76,7 @@ fonts
   .slice(0, 10);
 \`\`\`
 
-Then link the user to \`${siteUrl}/instances/<Family_Name>\` for each result, and to the equivalent filtered list (see "Linking to a filtered list").
+Then link the user to \`${siteUrl}/instances/<id>\` for each result, and to the equivalent filtered list (see "Linking to a filtered list").
 
 ## Slim catalog fields
 
@@ -217,7 +190,7 @@ So the worked example above links to:
 
 ## Per-font pages
 
-Each family has a canonical instances page at \`${siteUrl}/instances/<name>\`, where \`<name>\` is the family name with spaces replaced by underscores, original casing kept (e.g. \`${siteUrl}/instances/Roboto_Slab\`). Note this differs from the catalog \`id\`, which is lowercased with spaces removed.
+Each family has an instances page at \`${siteUrl}/instances/<id>\`, using its catalog ID (e.g. \`${siteUrl}/instances/robotoslab\`).
 
 ## Notes
 
@@ -240,28 +213,7 @@ export async function genSitemap() {
 
   const published = fonts.filter((f) => f?.name && (f.isPublished ?? true));
 
-  const fontEntries = published.map((f) => ({
-    loc: `${siteUrl}/instances/${fontSlug(f.name)}`,
-    lastmod: lastmodOf(f),
-  }));
-  const maxLastmod = fontEntries.reduce(
-    (max, e) => (e.lastmod && e.lastmod > max ? e.lastmod : max),
-    ""
-  );
-  const entries = [
-    { loc: `${siteUrl}/`, lastmod: maxLastmod || undefined },
-    ...fontEntries,
-  ];
-
-  const body = entries
-    .map(
-      (e) =>
-        `  <url><loc>${xmlEscape(e.loc)}</loc>${
-          e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""
-        }</url>`
-    )
-    .join("\n");
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
+  const xml = fontSitemap(siteUrl, published);
 
   await writeFile(path.join(ROOT, "public/sitemap.xml"), xml, "utf8");
 
@@ -277,7 +229,7 @@ export async function genSitemap() {
     "utf8"
   );
 
-  console.log(`[sitemap] wrote ${entries.length} URLs to public/sitemap.xml`);
+  console.log(`[sitemap] wrote public/sitemap.xml`);
   console.log("[sitemap] wrote public/llms.txt");
 }
 

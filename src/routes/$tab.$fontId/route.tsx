@@ -29,6 +29,7 @@ import {
   DetailRail,
   type DetailTab,
   slugFromTab,
+  TABS,
   tabFromSlug,
 } from "./-components/detail-rail";
 import { DetailSidebar } from "./-components/detail-sidebar";
@@ -59,7 +60,7 @@ function detailDescription(font: FontRecord): string {
   }
   const specs = parts.length ? ` with ${parts.join(" and ")}` : "";
 
-  return `Preview ${lead}${by}${specs}. Test every variants and OpenType feature in FontFridge.`;
+  return `Preview ${lead}${by}${specs}. Compare its styles and weights in FontFridge.`;
 }
 
 export const Route = createFileRoute("/$tab/$fontId")({
@@ -74,14 +75,34 @@ export const Route = createFileRoute("/$tab/$fontId")({
     const font = loaderData?.font;
     const name = font?.name;
     if (!name || !font) return {};
-    const description = detailDescription(font);
+    const tab = TABS.find((item) => item.slug === params.tab);
+    if (!tab) return {};
+    const title = pageTitle(`${name} ${tab.label}`);
+    const descriptions = {
+      instances: () => detailDescription(font),
+      paragraph: () =>
+        `Test ${name} in paragraphs and adjust the type size and OpenType features.`,
+      glyphs: () =>
+        `Explore ${name} glyphs by Unicode block and check character coverage.`,
+      detail: () =>
+        `Explore the metrics, language support and technical specifications of ${name}.`,
+      designer: () =>
+        font.designer
+          ? `Learn about ${font.designer}, the designer of ${name}, and explore related fonts.`
+          : `View the designer information available for ${name}.`,
+      use: () =>
+        `Find installation instructions and web embed examples for ${name}.`,
+      license: () =>
+        `Read the ${font.license ? `${font.license} ` : ""}license information for ${name}.`,
+    };
+    const description = descriptions[tab.slug]();
     const canonical = absoluteUrl(`/${params.tab}/${font.id}`);
     const ogImage = absoluteUrl(`/og/${font.id}.png`);
     return {
       meta: [
-        { title: pageTitle(name) },
+        { title },
         { name: "description", content: description },
-        { property: "og:title", content: pageTitle(name) },
+        { property: "og:title", content: title },
         { property: "og:description", content: description },
         ...(canonical ? [{ property: "og:url", content: canonical }] : []),
         ...(ogImage
@@ -93,7 +114,7 @@ export const Route = createFileRoute("/$tab/$fontId")({
               { name: "twitter:image", content: ogImage },
             ]
           : []),
-        { name: "twitter:title", content: pageTitle(name) },
+        { name: "twitter:title", content: title },
         { name: "twitter:description", content: description },
       ],
       links: canonical ? [{ rel: "canonical", href: canonical }] : [],

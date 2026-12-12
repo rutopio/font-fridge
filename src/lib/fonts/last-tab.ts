@@ -1,17 +1,8 @@
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 
-/** Detail-view slugs, in rail order. The rail builds its tabs from these. */
-export const TAB_SLUGS = [
-  "instances",
-  "paragraph",
-  "glyphs",
-  "detail",
-  "designer",
-  "use",
-  "license",
-] as const;
+import { TAB_SLUGS, type TabSlug } from "./tab-slugs";
 
-export type TabSlug = (typeof TAB_SLUGS)[number];
+export { TAB_SLUGS, type TabSlug } from "./tab-slugs";
 
 const KEY = "font-fridge.detail-tab";
 const DEFAULT_TAB: TabSlug = "instances";
