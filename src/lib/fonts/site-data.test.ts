@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { siteAssetFetch, siteVersion } from "./site-data";
 
-function fixture(withSnapshot = true) {
+function fixture(withSnapshot = true, indexKey = "site-indexes/test.json") {
+  const reads: string[] = [];
   const pack = new TextEncoder().encode('before{"id":"roboto"}after');
   const entry = {
     key: "site-packs/test.bin",
@@ -15,7 +16,7 @@ function fixture(withSnapshot = true) {
     ...(withSnapshot
       ? {
           site: {
-            index: { key: "site-indexes/test.json", sha256: "index-sha" },
+            index: { key: indexKey, sha256: "index-sha" },
           },
         }
       : {}),
@@ -28,10 +29,11 @@ function fixture(withSnapshot = true) {
         key: string,
         options?: { range?: { offset: number; length: number } }
       ) => {
+        reads.push(key);
         if (key === "manifest/latest.json") {
           return { body: new Response(JSON.stringify(manifest)).body };
         }
-        if (key === "site-indexes/test.json") {
+        if (key === indexKey) {
           return { body: new Response(JSON.stringify(index)).body };
         }
         if (key === entry.key) {
@@ -46,7 +48,7 @@ function fixture(withSnapshot = true) {
     },
     ASSETS: { fetch: async () => fallback.clone() },
   } as unknown as Env;
-  return { env, fallback };
+  return { env, fallback, reads };
 }
 
 describe("site snapshot reads", () => {
@@ -60,6 +62,36 @@ describe("site snapshot reads", () => {
     expect(await res.text()).toBe('{"id":"roboto"}');
     expect(res.headers.get("ETag")).toBe('"test-sha"');
     expect(await siteVersion(env)).toBe("index-sha");
+  });
+
+  it("parses each index version once", async () => {
+    const url = "https://font.chingru.com/catalog/roboto.json";
+    const first = fixture(true, "site-indexes/a.json");
+    await siteAssetFetch(new Request(url), first.env);
+    await siteAssetFetch(new Request(url), first.env);
+    expect(first.reads.filter((k) => k === "site-indexes/a.json")).toHaveLength(
+      1
+    );
+    const next = fixture(true, "site-indexes/b.json");
+    await siteAssetFetch(new Request(url), next.env);
+    expect(next.reads).toContain("site-indexes/b.json");
+  });
+
+  it.each([
+    ['"test-sha"', 304],
+    ['W/"test-sha"', 304],
+    ['"old", W/"test-sha"', 304],
+    ["*", 304],
+    ['W/"old"', 200],
+  ])("revalidates If-None-Match %s as %i", async (tag, status) => {
+    const { env } = fixture();
+    const res = await siteAssetFetch(
+      new Request("https://font.chingru.com/catalog/roboto.json", {
+        headers: { "If-None-Match": tag },
+      }),
+      env
+    );
+    expect(res.status).toBe(status);
   });
 
   it("returns 404 for a path absent from the current snapshot", async () => {

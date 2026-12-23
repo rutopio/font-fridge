@@ -18,6 +18,27 @@ const MANIFEST_KEY = "manifest/latest.json";
 const CACHE_ORIGIN = "https://font.chingru.com";
 const MAX_CACHED_ASSET_BYTES = 32 * 1024 * 1024;
 
+// Parsing the ~10k-entry index costs more CPU than the rest of a data request.
+// Its key is content-hashed, so a parsed copy stays valid while the manifest
+// still points at that key.
+let parsedIndex: { key: string; index: SiteIndex } | null = null;
+
+async function siteIndex(env: Env, key: string): Promise<SiteIndex | null> {
+  if (parsedIndex?.key === key) return parsedIndex.index;
+  const index = await cachedJson<SiteIndex>(env.FONT_DATA, key, 86400);
+  if (index) parsedIndex = { key, index };
+  return index;
+}
+
+/** Weak comparison: Cloudflare turns the ETag into `W/"…"` when it compresses. */
+function matchesEtag(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  return ifNoneMatch
+    .split(",")
+    .map((tag) => tag.trim())
+    .some((tag) => tag === "*" || tag.replace(/^W\//, "") === etag);
+}
+
 function edgeCache(): Cache | null {
   return typeof caches === "undefined"
     ? null
@@ -82,23 +103,20 @@ export async function siteAssetFetch(
     const manifest = await siteManifest(env);
     const indexPointer = manifest?.site?.index;
     if (indexPointer) {
-      const index = await cachedJson<SiteIndex>(
-        env.FONT_DATA,
-        indexPointer.key,
-        86400
-      );
+      const index = await siteIndex(env, indexPointer.key);
       const pathname = new URL(request.url).pathname;
       const entry = index?.entries[pathname];
       if (index && !entry) return new Response("Not Found", { status: 404 });
       if (entry) {
+        const etag = `"${entry.sha256}"`;
         const headers = new Headers({
           "Content-Type": entry.contentType,
           "Cache-Control": pathname.startsWith("/catalog-v/")
             ? "public, max-age=31536000, immutable"
             : "public, max-age=60, s-maxage=86400",
-          ETag: `"${entry.sha256}"`,
+          ETag: etag,
         });
-        if (request.headers.get("If-None-Match") === headers.get("ETag")) {
+        if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
           return new Response(null, { status: 304, headers });
         }
         if (request.method === "HEAD") return new Response(null, { headers });
