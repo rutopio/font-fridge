@@ -19,6 +19,7 @@ interface Props {
   selection: FilterSelection;
   axisValues: Record<string, number>;
   staticActions?: boolean;
+  eagerPreview?: boolean;
 }
 
 export const FontRow = memo(function FontRow({
@@ -31,6 +32,7 @@ export const FontRow = memo(function FontRow({
   selection,
   axisValues,
   staticActions = false,
+  eagerPreview = false,
 }: Props) {
   const { fontLoaded, previewStyle, previewRef, text } = useFontFacePreview(
     font,
@@ -84,7 +86,7 @@ export const FontRow = memo(function FontRow({
         )}
       </div>
 
-      {fontLoaded ? (
+      {fontLoaded || (eagerPreview && !previewText) ? (
         <p
           dir="auto"
           style={{

@@ -164,15 +164,18 @@ export function useGapSettling(name: string): boolean {
 export function useFontLoaded(
   name: string,
   weight = 400,
-  text: string = DEFAULT_PROBE_TEXT
+  text: string = DEFAULT_PROBE_TEXT,
+  enabled = true
 ): boolean {
   const subscribe = useCallback(
-    (onChange: () => void) => subscribeFamily(name, weight, onChange, text),
-    [name, weight, text]
+    (onChange: () => void) =>
+      enabled ? subscribeFamily(name, weight, onChange, text) : () => {},
+    [name, weight, text, enabled]
   );
   const getSnapshot = useCallback(
-    () => isReady(keyFor(name, weight, text), { name, weight, text }),
-    [name, weight, text]
+    () =>
+      enabled && isReady(keyFor(name, weight, text), { name, weight, text }),
+    [name, weight, text, enabled]
   );
   return useSyncExternalStore(subscribe, getSnapshot, () => true);
 }
@@ -327,20 +330,32 @@ function unpaintableCharacters(family: string, text: string): string[] {
   el.setAttribute("aria-hidden", "true");
   el.style.cssText =
     "position:absolute;left:-9999px;top:0;font-size:100px;white-space:pre";
+  // Build both probes for every cluster before reading any widths. Alternating
+  // writes and reads here used to force two layouts per distinct character.
+  const sample = (fontFamily: string, unit: string) => {
+    const span = document.createElement("span");
+    span.style.display = "inline-block";
+    span.style.fontFamily = fontFamily;
+    span.textContent = unit;
+    el.appendChild(span);
+    return span;
+  };
+  const pairs = [...new Set(text.match(CLUSTER_RE) ?? [])].map((unit) => ({
+    unit,
+    fallback: sample('"Adobe NotDef"', unit),
+    target: sample(`"${family}", "Adobe NotDef"`, unit),
+  }));
   document.body.appendChild(el);
   try {
-    const widthIn = (fontFamily: string, unit: string) => {
-      el.style.fontFamily = fontFamily;
-      el.textContent = unit;
-      return el.getBoundingClientRect().width;
-    };
-    const missing = new Set<string>();
-    for (const unit of new Set(text.match(CLUSTER_RE) ?? [])) {
-      const notdef = widthIn('"Adobe NotDef"', unit);
-      const withFamily = widthIn(`"${family}", "Adobe NotDef"`, unit);
-      if (Math.abs(withFamily - notdef) < 0.5) missing.add(unit);
-    }
-    return [...missing];
+    return pairs
+      .filter(
+        ({ fallback, target }) =>
+          Math.abs(
+            target.getBoundingClientRect().width -
+              fallback.getBoundingClientRect().width
+          ) < 0.5
+      )
+      .map(({ unit }) => unit);
   } finally {
     el.remove();
   }
@@ -513,6 +528,15 @@ function axisSortKey(tag: string): string {
 }
 
 function appendLink(href: string, onError?: () => void) {
+  // The initial page may already have started this stylesheet before hydration.
+  const existing = Array.from(
+    document.querySelectorAll<HTMLLinkElement>("link[data-early-preview]")
+  ).find((link) => link.href === href);
+  if (existing) {
+    if (onError && !existing.sheet)
+      existing.addEventListener("error", onError, { once: true });
+    return;
+  }
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = href;

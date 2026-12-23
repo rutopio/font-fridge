@@ -121,7 +121,7 @@ export function SortControl({
           <SelectTrigger
             variant="borderless"
             className="h-9 min-w-56 rounded-none rounded-l-md focus-visible:ring-0"
-            aria-label="Sort by"
+            aria-label={`Sort by ${current}`}
           />
           {/* Every sort group fits at once. Drop the shared 300px cap and
               let only the viewport limit the popup.
@@ -192,7 +192,7 @@ function GroupDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={label}
+        aria-label={`${label} ${group}`}
         aria-expanded={open}
         className="inline-flex h-full w-full min-w-36 select-none items-center justify-between gap-2 px-[calc(--spacing(3)-1px)] text-left text-sm outline-none"
       >

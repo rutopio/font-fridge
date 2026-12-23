@@ -7,14 +7,22 @@ import {
   parseFilterSearch,
   searchToFilter,
 } from "@/lib/fonts/filter";
-import { fetchFirstPage } from "@/lib/fonts/first-page";
+import { EARLY_PREVIEWS, fetchFirstPage } from "@/lib/fonts/first-page";
 import { previewStylesheetUrl } from "@/lib/fonts/loader";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { Catalog } from "./-components/catalog";
 import { FirstPagePending, ListPending } from "./-components/list-pending";
 
-// Cards visible on a phone; their font CSS is requested before the scripts run.
-const EARLY_PREVIEWS = 3;
+// Apply the preload without making the entire page wait for Google Fonts.
+// Keep the router-owned hints untouched when navigating between routes.
+const activatePreviews = `if(document.readyState==="loading")for(const hint of document.querySelectorAll('link[rel="preload"][as="style"][href^="https://fonts.googleapis.com/"]')){
+  const link=document.createElement("link");
+  link.rel="stylesheet";
+  link.dataset.earlyPreview="";
+  link.href=hint.href;
+  link.onerror=()=>link.remove();
+  document.head.appendChild(link);
+}`;
 
 export const Route = createFileRoute("/")({
   component: App,
@@ -25,7 +33,8 @@ export const Route = createFileRoute("/")({
       fetchFirstPage(),
       fetchCatalogManifest(),
     ]);
-    return { firstPage, manifest };
+    // Three rows at the widest grid setting. The virtualizer takes over after hydration.
+    return { firstPage: firstPage.slice(0, 12), manifest };
   },
   head: ({ loaderData, match }) => {
     const previews = isDefaultView(match.search)
@@ -44,8 +53,9 @@ export const Route = createFileRoute("/")({
         href: previewStylesheetUrl(font),
       })),
     ];
+    const scripts = previews.length ? [{ children: activatePreviews }] : [];
     const canonical = absoluteUrl("/");
-    if (!canonical) return { links: hints };
+    if (!canonical) return { links: hints, scripts };
     const jsonLd = JSON.stringify({
       "@context": "https://schema.org",
       "@type": "WebSite",
@@ -64,7 +74,7 @@ export const Route = createFileRoute("/")({
     return {
       meta: [{ property: "og:url", content: canonical }],
       links: [{ rel: "canonical", href: canonical }, ...hints],
-      scripts: [{ type: "application/ld+json", children: jsonLd }],
+      scripts: [...scripts, { type: "application/ld+json", children: jsonLd }],
     };
   },
 });

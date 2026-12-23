@@ -40,7 +40,7 @@ export function useFontFacePreview(
 
   const text = previewText || specimenFor(font);
 
-  const fontReady = useFontLoaded(font.name, activeWeight, text);
+  const fontReady = useFontLoaded(font.name, activeWeight, text, inView);
 
   // The default specimen's coverage ships with the record, so the glyph index
   // loads only once the visitor types something.

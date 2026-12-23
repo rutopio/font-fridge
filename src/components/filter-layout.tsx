@@ -183,8 +183,9 @@ export function Column({
   ) : null;
 
   const body = (
-    <div
+    <main
       id="main"
+      tabIndex={-1}
       className={cn(
         "scroll-mt-20",
         "mx-auto flex min-h-full w-full flex-col gap-4 p-4 md:gap-6 md:p-4",
@@ -192,7 +193,7 @@ export function Column({
       )}
     >
       {children}
-    </div>
+    </main>
   );
 
   return (

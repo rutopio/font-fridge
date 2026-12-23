@@ -19,6 +19,7 @@ import { RAIL_HEADER_CELL } from "@/components/rail-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { emptyFilter } from "@/lib/fonts/filter";
+import { EARLY_PREVIEWS } from "@/lib/fonts/first-page";
 import { DEFAULT_SORT } from "@/lib/fonts/sort";
 import type { FontRecord } from "@/lib/fonts/types";
 import { usePreview } from "@/lib/preview/context";
@@ -249,7 +250,7 @@ export function FirstPagePending({ firstPage }: { firstPage: FontRecord[] }) {
       <Column footer={<PreviewBar />}>
         <div className="pending-grid-only @container flex-1">
           <div className="pending-cols grid [&>*]:border-r-0">
-            {firstPage.map((font) => (
+            {firstPage.map((font, index) => (
               <FontCard
                 key={font.id}
                 font={font}
@@ -260,6 +261,7 @@ export function FirstPagePending({ firstPage }: { firstPage: FontRecord[] }) {
                 onToggleFavorite={NOOP}
                 selection={FIRST_PAGE_SELECTION}
                 axisValues={EMPTY_AXES}
+                eagerPreview={index < EARLY_PREVIEWS}
                 staticActions
               />
             ))}
@@ -267,7 +269,7 @@ export function FirstPagePending({ firstPage }: { firstPage: FontRecord[] }) {
           <SkeletonGrid view="grid" />
         </div>
         <div className="pending-row-only flex-1">
-          {firstPage.map((font) => (
+          {firstPage.map((font, index) => (
             <div key={font.id} className="flex flex-col">
               <FontRow
                 font={font}
@@ -278,6 +280,7 @@ export function FirstPagePending({ firstPage }: { firstPage: FontRecord[] }) {
                 onToggleFavorite={NOOP}
                 selection={FIRST_PAGE_SELECTION}
                 axisValues={EMPTY_AXES}
+                eagerPreview={index < EARLY_PREVIEWS}
                 staticActions
               />
               <Separator className="mx-4 aria-[orientation=horizontal]:w-auto" />

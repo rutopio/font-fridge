@@ -2,6 +2,9 @@ import { assetFetch } from "./asset-fetch";
 import { withFacets } from "./facets";
 import type { FontRecord } from "./types";
 
+// Render the first phone viewport with its real font faces before hydration.
+export const EARLY_PREVIEWS = 2;
+
 export async function fetchFirstPage(
   signal?: AbortSignal
 ): Promise<FontRecord[]> {

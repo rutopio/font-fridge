@@ -21,6 +21,7 @@ interface Props {
   axisValues: Record<string, number>;
   lastRow?: boolean;
   staticActions?: boolean;
+  eagerPreview?: boolean;
 }
 
 export const FontCard = memo(function FontCard({
@@ -34,6 +35,7 @@ export const FontCard = memo(function FontCard({
   axisValues,
   lastRow = false,
   staticActions = false,
+  eagerPreview = false,
 }: Props) {
   const { fontLoaded, previewStyle, previewRef, text } = useFontFacePreview(
     font,
@@ -79,7 +81,7 @@ export const FontCard = memo(function FontCard({
         )}
       </div>
 
-      {fontLoaded ? (
+      {fontLoaded || (eagerPreview && !previewText) ? (
         <p
           dir="auto"
           style={{
