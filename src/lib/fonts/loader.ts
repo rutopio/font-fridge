@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { CLUSTER_RE } from "./text-clusters";
+import type { FontRecord } from "./types";
 
 const loaded = new Set<string>();
 const loadedWeights = new Map<string, Set<number>>();
@@ -199,6 +200,34 @@ export const __loaderInternals = {
   },
 };
 
+function css2Url(spec: string): string {
+  return `https://fonts.googleapis.com/css2?family=${spec}&display=block`;
+}
+
+function weightsUrl(
+  family: string,
+  weights: number[],
+  hasItalic: boolean
+): string {
+  const uniq = [...weights].sort((a, b) => a - b);
+  let spec: string;
+  if (hasItalic && uniq.length > 0) {
+    const tuples = [
+      ...uniq.map((w) => `0,${w}`),
+      ...uniq.map((w) => `1,${w}`),
+    ].join(";");
+    spec = `${encodeFamily(family)}:ital,wght@${tuples}`;
+  } else if (hasItalic) {
+    spec = `${encodeFamily(family)}:ital@0;1`;
+  } else if (uniq.length > 0) {
+    spec = `${encodeFamily(family)}:wght@${uniq.join(";")}`;
+  } else {
+    spec = encodeFamily(family);
+  }
+
+  return css2Url(spec);
+}
+
 export function ensureFontLoaded(
   family: string,
   weights: number[],
@@ -225,35 +254,16 @@ export function ensureFontLoaded(
   loadedWeights.set(family, seen);
   if (hasItalic) loadedItalic.add(family);
 
-  const uniq = [...seen].sort((a, b) => a - b);
-  let spec: string;
-  if (hasItalic && uniq.length > 0) {
-    const tuples = [
-      ...uniq.map((w) => `0,${w}`),
-      ...uniq.map((w) => `1,${w}`),
-    ].join(";");
-    spec = `${encodeFamily(family)}:ital,wght@${tuples}`;
-  } else if (hasItalic) {
-    spec = `${encodeFamily(family)}:ital@0;1`;
-  } else if (uniq.length > 0) {
-    spec = `${encodeFamily(family)}:wght@${uniq.join(";")}`;
-  } else {
-    spec = encodeFamily(family);
-  }
-
-  appendLink(`https://fonts.googleapis.com/css2?family=${spec}&display=block`);
+  appendLink(weightsUrl(family, [...seen], hasItalic));
 }
 
-export function ensureFontRangeLoaded(
-  family: string,
-  axes: { tag: string; min: number | null; max: number | null }[],
-  hasItalic = false
-) {
-  if (typeof document === "undefined") return;
-  const key = `range:${family}`;
-  if (loaded.has(key)) return;
-  loaded.add(key);
+type AxisRange = { tag: string; min: number | null; max: number | null };
 
+function rangeUrl(
+  family: string,
+  axes: AxisRange[],
+  hasItalic: boolean
+): string {
   const variableAxes = axes
     .filter(
       (a) => /^[a-zA-Z]{4}$/.test(a.tag) && a.min != null && a.max != null
@@ -284,12 +294,31 @@ export function ensureFontRangeLoaded(
       spec = `${spec}:${tags}@${ranges}`;
     }
   }
-  appendLink(
-    `https://fonts.googleapis.com/css2?family=${spec}&display=block`,
-    () =>
-      appendLink(
-        `https://fonts.googleapis.com/css2?family=${encodeFamily(family)}&display=block`
-      )
+  return css2Url(spec);
+}
+
+/** The stylesheet a list preview requests first, before any filter is applied. */
+export function previewStylesheetUrl(
+  font: Pick<FontRecord, "name" | "axes" | "facets" | "isVariable">
+): string {
+  const hasItalic = font.facets.includes("has-italic");
+  return font.isVariable
+    ? rangeUrl(font.name, font.axes, hasItalic)
+    : weightsUrl(font.name, [400], hasItalic);
+}
+
+export function ensureFontRangeLoaded(
+  family: string,
+  axes: AxisRange[],
+  hasItalic = false
+) {
+  if (typeof document === "undefined") return;
+  const key = `range:${family}`;
+  if (loaded.has(key)) return;
+  loaded.add(key);
+
+  appendLink(rangeUrl(family, axes, hasItalic), () =>
+    appendLink(css2Url(encodeFamily(family)))
   );
 }
 
