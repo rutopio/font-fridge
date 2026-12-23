@@ -64,6 +64,11 @@ export interface FontRecord {
   versionHistory?: { version: string; date: string }[];
   specimen: string | null;
   specimenTiers?: string[] | null;
+  /**
+   * The characters of the default specimen the font covers. Generated for list
+   * records only, and only when the font does not cover all of it.
+   */
+  specimenCovered?: string;
   about?: string | null;
   designerProfiles?: {
     name: string | null;

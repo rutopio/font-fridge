@@ -1,9 +1,33 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { encodeCatalogList } from "../src/lib/fonts/catalog-list.ts";
+import { specimenFor } from "../src/lib/fonts/specimen.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
+
+/**
+ * Characters of the default specimen the font covers, or undefined when it
+ * covers them all (or no glyph coverage has been pulled).
+ */
+async function specimenCoverage(font, glyphDir) {
+  if (!existsSync(glyphDir)) return undefined;
+  const specimen = specimenFor(font);
+  let ranges = [];
+  try {
+    const file = path.join(glyphDir, `${font.id}.json`);
+    ranges = JSON.parse(await readFile(file, "utf8")).ranges ?? [];
+  } catch {}
+  const covered = [...specimen]
+    .filter((ch) => {
+      const cp = ch.codePointAt(0);
+      return ranges.some(([start, end]) => cp >= start && cp <= end);
+    })
+    .join("");
+  return covered === specimen ? undefined : covered;
+}
 
 export async function genCatalog() {
   const raw = await readFile(path.join(ROOT, "src/data/fonts.json"), "utf8");
@@ -40,7 +64,8 @@ export async function genCatalog() {
     return out;
   };
 
-  const catalog = JSON.stringify(fonts.map(forList));
+  const listed = fonts.map(forList);
+  const catalog = JSON.stringify(listed);
   await writeFile(path.join(ROOT, "public/catalog.json"), catalog, "utf8");
   console.log(
     `[catalog] wrote ${fonts.length} published families to public/catalog.json (${(catalog.length / 1024 / 1024).toFixed(1)} MB)`
@@ -52,9 +77,30 @@ export async function genCatalog() {
   await rm(hashedDir, { recursive: true, force: true });
   await mkdir(hashedDir, { recursive: true });
   await writeFile(path.join(ROOT, `public${hashedRel}`), catalog, "utf8");
+
+  // Browser-only additions; the public catalog files keep their shape.
+  const glyphDir = path.join(ROOT, "public/glyphs");
+  const specimenCovered = new Map(
+    await Promise.all(
+      fonts.map(async (f) => [f.id, await specimenCoverage(f, glyphDir)])
+    )
+  );
+  const withCoverage = (f) => ({
+    ...f,
+    specimenCovered: specimenCovered.get(f.id),
+  });
+  const list = JSON.stringify(
+    encodeCatalogList(listed.map(withCoverage), hashedRel)
+  );
+  const listHash = createHash("sha256").update(list).digest("hex").slice(0, 16);
+  const listRel = `/catalog-v/${listHash}.list.json`;
+  await writeFile(path.join(ROOT, `public${listRel}`), list, "utf8");
+  console.log(
+    `[catalog] wrote compact list -> ${listRel} (${(list.length / 1024 / 1024).toFixed(1)} MB)`
+  );
   await writeFile(
     path.join(ROOT, "public/catalog-manifest.json"),
-    JSON.stringify({ path: hashedRel }),
+    JSON.stringify({ path: hashedRel, list: listRel }),
     "utf8"
   );
   console.log(`[catalog] wrote hashed catalog + manifest -> ${hashedRel}`);
@@ -196,7 +242,7 @@ export async function genCatalog() {
     "colorTables",
     "facets",
     "specimen",
-    "specimenTiers",
+    "specimenCovered",
     "subsets",
     "popularityRank",
   ];
@@ -209,6 +255,7 @@ export async function genCatalog() {
   const firstPage = [...fonts]
     .sort(byPopularity)
     .slice(0, FIRST_PAGE_SIZE)
+    .map(withCoverage)
     .map(trimForFirstPage);
   const firstJson = JSON.stringify(firstPage);
   await writeFile(

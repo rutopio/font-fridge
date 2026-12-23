@@ -64,11 +64,15 @@ pnpm build                                    # -> static fallback for code depl
 
 The harvest publisher runs `gen-catalog.mjs`, `gen-facets.mjs`, `gen-glyph-index.mjs` and `gen-sitemap.mjs` before packing the generated files. Code builds regenerate the same files as a static fallback. The main projections are:
 
-| File                         | Who reads it                                                     |
-| ---------------------------- | ---------------------------------------------------------------- |
-| `public/catalog.json`        | Home page: fetched once on the client, filtered in-browser       |
-| `public/catalog/<id>.json`   | Detail page: its SSR loader reads only the one family it renders |
-| `public/designer-index.json` | Detail page's About tab: other families by the same designer     |
+| File                                | Who reads it                                                     |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `public/catalog-v/<hash>.list.json` | Home page: compact list, fetched once and filtered in-browser    |
+| `public/catalog-v/<hash>.json`      | CSV export, and the home page if the compact list is unavailable |
+| `public/catalog.json`               | The same full catalog at a stable public URL                     |
+| `public/catalog/<id>.json`          | Detail page: its SSR loader reads only the one family it renders |
+| `public/designer-index.json`        | Detail page's About tab: other families by the same designer     |
+
+`catalog-manifest.json` names the current pair of hashed files. The compact list (`src/lib/fonts/catalog-list.ts`) stores each distinct value once and leaves out the fields in `LIST_OMITTED_FIELDS`; add a field there only if neither the cards, the filters nor the sorts read it.
 
 The Worker reads generated files through the R2 binding, using the current site index to issue a byte-range read for each file. It serves the same URL paths to browser clients, SSR loaders and MCP tools. Before the first site snapshot is published, it falls back to the deployed `ASSETS` binding. `assets.run_worker_first` makes the data routes reach the Worker even when an older static file is present in the deployment. The Worker caches the small latest manifest for 30 seconds, immutable indexes for a day, and indexed files up to 32 MB at the edge; homepage and detail HTML cache keys include the site index checksum.
 
