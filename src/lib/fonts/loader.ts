@@ -455,8 +455,12 @@ export function ensureTextSubsetLoaded(
 
   const measureWhenSettled = () => {
     if (cancelled || !hasFaces(family)) return;
-    document.fonts
-      .load(probeFor(family, 400), text)
+    // The measurement compares against NotDef: until that font has loaded, a
+    // system fallback stands in and glyphs of equal width look missing.
+    Promise.all([
+      document.fonts.load(probeFor(family, 400), text),
+      document.fonts.load('100px "Adobe NotDef"'),
+    ])
       .catch(() => {})
       .then(() => attempt());
   };

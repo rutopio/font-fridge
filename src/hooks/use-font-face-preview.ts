@@ -42,7 +42,10 @@ export function useFontFacePreview(
 
   const fontReady = useFontLoaded(font.name, activeWeight, text);
 
-  const covered = useCoveredCharacters(font.id, text);
+  // The default specimen's coverage ships with the record, so the glyph index
+  // loads only once the visitor types something.
+  const typedCovered = useCoveredCharacters(font.id, previewText);
+  const covered = previewText ? typedCovered : (font.specimenCovered ?? text);
   useEffect(() => {
     if (!inView) return;
     return ensureTextSubsetLoaded(font.name, covered);
