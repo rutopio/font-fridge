@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { Column } from "@/components/filter-layout";
 import { PreviewBar } from "@/components/preview-dock";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
@@ -12,17 +12,16 @@ import { previewStyle } from "@/lib/fonts/preview-style";
 import { specimenFor, specimenLinesFor } from "@/lib/fonts/specimen";
 import type { FontRecord } from "@/lib/fonts/types";
 import { usePreview } from "@/lib/preview/context";
-import { DesignerPanel } from "./designer-panel";
 import { type DetailTab, DetailTabBar } from "./detail-rail";
 import { GlyphsBlockHeading, GlyphsPanel } from "./glyphs";
 import { InstanceRow } from "./instance-row";
 import { LanguageSupport } from "./language-support";
+import { DesignerPanel, Tester } from "./lazy-panels";
 import { LicenseHeading, LicensePanel } from "./license-panel";
 import { LinksDrawer } from "./links-drawer";
 import { MetricsPanel } from "./metrics-panel";
 import { Panel } from "./panel";
 import { type SpecRow, SpecTable } from "./spec-table";
-import { Tester } from "./tester";
 import { type UseMethod, UseMethodTabs, UsePanel } from "./use";
 import { VariableRow } from "./variable-row";
 
@@ -172,12 +171,14 @@ export function Detail({
         footerHidden={tab !== "sample"}
       >
         {tab === "tester" && (
-          <Tester
-            fontStyle={testerFontStyle}
-            seedLines={seedLines}
-            instances={font.instances}
-            fontName={font.name}
-          />
+          <Suspense>
+            <Tester
+              fontStyle={testerFontStyle}
+              seedLines={seedLines}
+              instances={font.instances}
+              fontName={font.name}
+            />
+          </Suspense>
         )}
 
         {tab === "sample" && (
@@ -293,7 +294,12 @@ export function Detail({
         )}
 
         {tab === "designer" && (
-          <DesignerPanel font={font} siblingsByDesigner={siblingsByDesigner} />
+          <Suspense>
+            <DesignerPanel
+              font={font}
+              siblingsByDesigner={siblingsByDesigner}
+            />
+          </Suspense>
         )}
 
         {tab === "license" && <LicensePanel font={font} />}

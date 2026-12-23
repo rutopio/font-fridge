@@ -34,6 +34,7 @@ import {
 } from "./-components/detail-rail";
 import { DetailSidebar } from "./-components/detail-sidebar";
 import { GlyphsSidebar } from "./-components/glyphs-sidebar";
+import { preloadPanel } from "./-components/lazy-panels";
 
 function detailDescription(font: FontRecord): string {
   const name = font.name;
@@ -67,7 +68,10 @@ export const Route = createFileRoute("/$tab/$fontId")({
   component: DetailPage,
   loader: async ({ params }) => {
     if (!tabFromSlug(params.tab)) throw notFound();
-    const font = await fetchFontById(params.fontId);
+    const [font] = await Promise.all([
+      fetchFontById(params.fontId),
+      preloadPanel(params.tab),
+    ]);
     if (!font) throw notFound();
     return { font, siblingsByDesigner: font.siblingsByDesigner ?? {} };
   },

@@ -60,6 +60,21 @@ const config = defineConfig({
       "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // One chunk for code the pages share. Left alone, the lazy detail
+            // panels split it into many small files that compete with the CSS.
+            codeSplitting: {
+              groups: [{ name: "shared", minShareCount: 2 }],
+            },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     cloudflare({ viteEnvironment: { name: "ssr" } }),
     devtools(),
