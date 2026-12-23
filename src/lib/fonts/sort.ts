@@ -161,20 +161,19 @@ export function sortGroupOf(key: SortKey): { group: SortGroup; asc: boolean } {
 
 export const isDirectionless = (group: SortGroup) => group.desc == null;
 
-const byName = (a: FontRecord, b: FontRecord) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+// One shared collator: localeCompare with options builds a new one per call.
+const { compare } = new Intl.Collator(undefined, { sensitivity: "base" });
+
+const byName = (a: FontRecord, b: FontRecord) => compare(a.name, b.name);
 
 const byCreator = (a: FontRecord, b: FontRecord) =>
-  (a.designer ?? "￿").localeCompare(b.designer ?? "￿", undefined, {
-    sensitivity: "base",
-  });
+  compare(a.designer ?? "￿", b.designer ?? "￿");
 
 /** Resolved foundry name from the OS/2 vendor ID; unregistered codes sort as the raw ID. */
 const byFoundry = (a: FontRecord, b: FontRecord) =>
-  (a.vendorId ? vendorLabel(a.vendorId) : "￿").localeCompare(
-    b.vendorId ? vendorLabel(b.vendorId) : "￿",
-    undefined,
-    { sensitivity: "base" }
+  compare(
+    a.vendorId ? vendorLabel(a.vendorId) : "￿",
+    b.vendorId ? vendorLabel(b.vendorId) : "￿"
   );
 
 const numCmp = (av: number | null, bv: number | null, desc: boolean) => {
