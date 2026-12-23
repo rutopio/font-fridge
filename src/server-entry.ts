@@ -14,8 +14,8 @@ const LINK_HEADER = [
 const HOME_CACHE_SECONDS = 600;
 const HOME_SWR_SECONDS = 3600;
 
-// Home keys on BUILD_ID (asset hashes change); detail keys on DATA_VERSION
-// so code-only deploys don't invalidate cached detail renders.
+// Cached HTML names hashed assets that only exist in its own deployment, so
+// every page keys on BUILD_ID as well as the data version.
 declare const __BUILD_ID__: string;
 declare const __DATA_VERSION__: string;
 
@@ -36,6 +36,13 @@ function cacheKey(request: Request, version: string): Request {
   const url = new URL(request.url);
   url.searchParams.set("__b", version);
   return new Request(url, request);
+}
+
+/** The edge copy is keyed per deployment; a browser's copy cannot be. */
+function forBrowser(page: Response): Response {
+  const response = new Response(page.body, page);
+  response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+  return response;
 }
 
 const DETAIL_CACHE_SECONDS = 86400;
@@ -158,16 +165,11 @@ export default {
       ? ((await siteVersion(env)) ?? __DATA_VERSION__)
       : __DATA_VERSION__;
     const key = isCacheablePage
-      ? cacheKey(
-          request,
-          isCacheableIndex
-            ? `${__BUILD_ID__}-${currentDataVersion}`
-            : `tabs-v2-${currentDataVersion}`
-        )
+      ? cacheKey(request, `${__BUILD_ID__}-${currentDataVersion}`)
       : request;
     if (isCacheablePage) {
       const hit = await cache.match(key);
-      if (hit) return hit;
+      if (hit) return forBrowser(hit);
     }
 
     const res = isSitemap
@@ -197,6 +199,7 @@ export default {
       const ctx = (args as unknown[])[2] as ExecutionContext | undefined;
       const write = cache.put(key, next.clone());
       if (ctx?.waitUntil) ctx.waitUntil(write);
+      return forBrowser(next);
     }
     return next;
   },
