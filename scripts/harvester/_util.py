@@ -4,12 +4,50 @@ Eliminates boilerplate JSON load/save, path resolution, and arg parsing
 that was duplicated across 14+ scripts.
 """
 
+import http.client
 import json
 import os
 import sys
+import time
+import urllib.error
+import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_FONTS_JSON = os.path.join(_HERE, "..", "..", "src", "data", "fonts.json")
+
+
+# Statuses worth another try; any other HTTP error is raised immediately.
+RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
+
+
+def fetch_bytes(req, timeout=30, attempts=5):
+    """GET a URL or Request, retrying transient failures with backoff.
+
+    Waits 2, 4, 8, 16s between attempts (or Retry-After, capped at 60s). The
+    last error propagates, so a real outage still fails the harvest.
+    """
+    for attempt in range(1, attempts + 1):
+        wait = 2**attempt
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_STATUSES or attempt == attempts:
+                raise
+            retry_after = (e.headers.get("Retry-After") or "") if e.headers else ""
+            if retry_after.isdigit():
+                wait = min(max(wait, int(retry_after)), 60)
+            reason = f"HTTP {e.code}"
+        except (OSError, http.client.HTTPException) as e:
+            # URLError, timeouts, resets and truncated bodies.
+            if attempt == attempts:
+                raise
+            reason = f"{type(e).__name__} ({getattr(e, 'reason', e)})"
+        # No URL here: the webfonts API carries its key in the query string.
+        print(
+            f"  {reason}, retry {attempt}/{attempts - 1} in {wait}s…", file=sys.stderr
+        )
+        time.sleep(wait)
 
 
 def resolve_dataset_path(argv=None):

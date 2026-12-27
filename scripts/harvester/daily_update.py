@@ -21,6 +21,7 @@ RAW_OUT = os.path.join(HERE, "harvest_output.json")
 OG_OUT = os.path.join(HERE, "og_ids.txt")
 
 sys.path.insert(0, HERE)
+from _util import fetch_bytes  # noqa: E402
 from to_dataset import (  # noqa: E402
     apply_published_signals,
     apply_specimens,
@@ -45,8 +46,7 @@ def list_all_families():
     tok = os.environ.get("GITHUB_TOKEN")
     if tok:
         req.add_header("Authorization", f"Bearer {tok}")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        tree = json.load(r)
+    tree = json.loads(fetch_bytes(req, timeout=60))
     if tree.get("truncated"):
         raise SystemExit("google/fonts tree was truncated, cannot enumerate")
     dirs = {}

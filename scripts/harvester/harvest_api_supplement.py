@@ -15,6 +15,7 @@ import daily_update
 import google_api
 import harvest
 import harvest_api
+from _util import fetch_bytes
 from to_dataset import apply_published_signals, load_published_map, to_record
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,8 +30,7 @@ def fetch_metadata(path=""):
     req = urllib.request.Request(
         METADATA + path, headers={"User-Agent": "font-harvester/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=30) as r:
-        raw = r.read().decode("utf-8")
+    raw = fetch_bytes(req).decode("utf-8")
     return json.loads(raw[raw.index("{"):])
 
 

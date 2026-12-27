@@ -20,6 +20,8 @@ import os
 import sys
 import urllib.request
 
+from _util import fetch_bytes
+
 TAGS_CSV = "https://raw.githubusercontent.com/google/fonts/main/tags/all/families.csv"
 
 
@@ -29,8 +31,7 @@ def fetch_tags():
     Rows are `Family,,/Group/Tag,score` (the second column is always empty).
     """
     req = urllib.request.Request(TAGS_CSV, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = r.read().decode("utf-8")
+    data = fetch_bytes(req).decode("utf-8")
 
     out = {}
     for row in csv.reader(io.StringIO(data)):

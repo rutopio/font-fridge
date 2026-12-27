@@ -24,6 +24,8 @@ import re
 import sys
 import urllib.request
 
+from _util import fetch_bytes
+
 QUANT_CSV = "https://raw.githubusercontent.com/google/fonts/main/tags/all/quant.csv"
 
 # The row axis-position is like "wght@400"; pull the weight out for @400 pick.
@@ -36,8 +38,7 @@ def fetch_stroke_widths():
     Rows are `Family,wght@NNN,/quant/stroke_width_(min|max),value`.
     """
     req = urllib.request.Request(QUANT_CSV, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = r.read().decode("utf-8")
+    data = fetch_bytes(req).decode("utf-8")
 
     out = {}
     for row in csv.reader(io.StringIO(data)):

@@ -8,6 +8,7 @@ import os
 import sys
 import urllib.request
 
+from _util import fetch_bytes
 from google_api import fetch_json, webfonts_url
 
 METADATA = "https://fonts.google.com/metadata/fonts"
@@ -22,8 +23,7 @@ def fetch_sorted(api_key, sort):
 def fetch_family_metadata():
     """Unofficial endpoint: displayName + boolean flags not in the Developer API."""
     req = urllib.request.Request(METADATA, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    data = json.loads(fetch_bytes(req).decode("utf-8"))
     return {f["family"]: f for f in data.get("familyMetadataList", []) if f.get("family")}
 
 

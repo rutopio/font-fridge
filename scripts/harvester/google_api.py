@@ -5,6 +5,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from _util import fetch_bytes
+
 
 def webfonts_url(api_key, **params):
     query = urllib.parse.urlencode({"key": api_key.strip(), **params})
@@ -14,8 +16,7 @@ def webfonts_url(api_key, **params):
 def fetch_json(url, api_key=""):
     req = urllib.request.Request(url, headers={"User-Agent": "font-harvester/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            return json.load(response)
+        return json.loads(fetch_bytes(req))
     except urllib.error.HTTPError as error:
         try:
             details = json.loads(error.read(8192)).get("error", {})

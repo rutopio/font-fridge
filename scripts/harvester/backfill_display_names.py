@@ -17,14 +17,15 @@ import os
 import sys
 import urllib.request
 
+from _util import fetch_bytes
+
 METADATA = "https://fonts.google.com/metadata/fonts"
 
 
 def fetch_display_names():
     """family name -> displayName, only where displayName differs from the name."""
     req = urllib.request.Request(METADATA, headers={"User-Agent": "font-harvester/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    data = json.loads(fetch_bytes(req).decode("utf-8"))
     out = {}
     for f in data.get("familyMetadataList", []):
         fam, dn = f.get("family"), f.get("displayName")
