@@ -71,7 +71,7 @@ export function SearchInput({
   const enterTarget = active >= 0 ? active : 0;
 
   return (
-    <div className="relative min-w-0 flex-1 bg-background md:w-(--panel-width) md:flex-none">
+    <div className="relative min-w-0 flex-1 bg-background md:w-(--panel-width) md:flex-initial">
       <MagnifyingGlassIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}

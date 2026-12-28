@@ -24,6 +24,7 @@ import { DEFAULT_SORT } from "@/lib/fonts/sort";
 import type { FontRecord } from "@/lib/fonts/types";
 import { usePreview } from "@/lib/preview/context";
 import { cn } from "@/lib/utils";
+import { FamilyIndexLink } from "./family-index-link";
 import { SearchInput, type SearchSuggestion } from "./search-input";
 import { SortControl } from "./sort-control";
 import { ViewTabs } from "./view-tabs";
@@ -69,6 +70,9 @@ const HEADER_SKELETON = (
       <div className="hidden lg:block">
         <SortControl sort={DEFAULT_SORT} onChange={PENDING_SORT} />
       </div>
+      <div className="max-md:hidden">
+        <FamilyIndexLink />
+      </div>
     </div>
 
     <div className="ml-auto flex items-center gap-2 max-md:ml-0 max-md:w-full max-md:justify-between md:shrink-0 md:gap-3">
@@ -76,8 +80,9 @@ const HEADER_SKELETON = (
         <div className="h-5 w-20 animate-pulse rounded bg-muted" />
       </div>
       <div inert className="contents">
-        <div className="opacity-60 md:hidden">
+        <div className="flex items-center gap-2 opacity-60 md:hidden">
           <SortControl sort={DEFAULT_SORT} onChange={PENDING_SORT} />
+          <FamilyIndexLink />
         </div>
         <div className="pending-grid-only opacity-60">
           <ViewTabs view="grid" onChange={PENDING_SORT} />

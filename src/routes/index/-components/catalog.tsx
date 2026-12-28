@@ -74,6 +74,7 @@ import { DEFAULT_SORT, type SortKey, sortFonts } from "@/lib/fonts/sort";
 import type { FontRecord } from "@/lib/fonts/types";
 import { EASE_OUT, MOTION_S } from "@/lib/motion";
 import { usePreview } from "@/lib/preview/context";
+import { FamilyIndexLink } from "./family-index-link";
 import { SearchInput, type SearchSuggestion } from "./search-input";
 import { SortControl } from "./sort-control";
 import { VIEW_TABS_WIDTH, ViewTabs } from "./view-tabs";
@@ -370,6 +371,9 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
                 sortedByRelevance={byRelevance}
               />
             </div>
+            <div className="max-md:hidden">
+              <FamilyIndexLink />
+            </div>
             {(activeCount > 0 || hasQuery) && (
               <Button
                 variant="outline"
@@ -387,7 +391,7 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
               <CountFlash value={results.length} className="font-mono" />{" "}
               {results.length === 1 ? "font" : "fonts"}
             </span>
-            <div className="md:hidden">
+            <div className="flex items-center gap-2 md:hidden">
               <SortControl
                 sort={sort}
                 onChange={setSort}
@@ -395,6 +399,7 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
                 relevance={hasQuery}
                 sortedByRelevance={byRelevance}
               />
+              <FamilyIndexLink />
             </div>
             <ViewTabs
               view={view}

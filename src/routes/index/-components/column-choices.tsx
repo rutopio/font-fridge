@@ -102,18 +102,19 @@ export function ColumnChoices({
               if ((e.target as HTMLElement).matches(":focus-visible"))
                 setActiveIndex(index);
             }}
-            aria-label={`Maximum ${n} ${n === 1 ? "column" : "columns"}`}
+            aria-label={`${n} ${n === 1 ? "column" : "columns"}`}
             className={cn(
               "relative z-10 flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none transition-colors duration-80",
               on ? "font-medium text-accent-foreground" : "text-foreground"
             )}
           >
-            <span className="text-muted-foreground">Max</span>
             <span className="font-mono tabular-nums">{n}</span>
-            <span className="text-muted-foreground">Col.</span>
+            <span className="text-muted-foreground">
+              {n === 1 ? "column" : "columns"}
+            </span>
             <CheckIcon
               className={cn(
-                "size-4 shrink-0 text-primary",
+                "ml-auto size-4 shrink-0 text-primary",
                 on ? "visible" : "invisible"
               )}
             />
