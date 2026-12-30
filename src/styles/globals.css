@@ -47,14 +47,38 @@
 }
 
 /* Fallbacks stretched to the size of the interface fonts, so text does not
-   reflow when those arrive. Values: fallback width and height vs. the web font. */
+   reflow when those arrive. Capitals and punctuation differ from Arial by other
+   amounts than lowercase, hence the extra faces. The Albert Sans values are
+   tuned to wrap the site's long paragraphs at the same words as the web font. */
 @font-face {
   font-family: "Albert Sans Fallback";
   src: local("Arial"), local("ArialMT"), local("Roboto");
   font-weight: 100 500;
-  size-adjust: 101.5%;
-  ascent-override: 93.6%;
-  descent-override: 24.6%;
+  size-adjust: 102.6%;
+  ascent-override: 92.6%;
+  descent-override: 24.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Albert Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  font-weight: 100 500;
+  unicode-range: U+20, U+30-39, U+41-5A;
+  size-adjust: 97%;
+  ascent-override: 97.9%;
+  descent-override: 25.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Albert Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  font-weight: 100 500;
+  unicode-range: U+21-2F, U+3A-3F, U+2010-201F;
+  size-adjust: 85%;
+  ascent-override: 111.8%;
+  descent-override: 29.4%;
   line-gap-override: 0%;
 }
 
@@ -62,9 +86,9 @@
   font-family: "Albert Sans Fallback";
   src: local("Arial Bold"), local("Arial-BoldMT");
   font-weight: 600 900;
-  size-adjust: 95.3%;
-  ascent-override: 99.7%;
-  descent-override: 26.2%;
+  size-adjust: 94.3%;
+  ascent-override: 100.7%;
+  descent-override: 26.5%;
   line-gap-override: 0%;
 }
 
@@ -72,9 +96,20 @@
   font-family: "Host Grotesk Fallback";
   src: local("Arial"), local("ArialMT"), local("Roboto");
   font-weight: 300 500;
-  size-adjust: 103.8%;
-  ascent-override: 97.3%;
-  descent-override: 30.8%;
+  size-adjust: 105.7%;
+  ascent-override: 95.6%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Host Grotesk Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  font-weight: 300 500;
+  unicode-range: U+20, U+30-39, U+41-5A;
+  size-adjust: 92.1%;
+  ascent-override: 109.7%;
+  descent-override: 34.7%;
   line-gap-override: 0%;
 }
 
@@ -82,9 +117,20 @@
   font-family: "Host Grotesk Fallback";
   src: local("Arial Bold"), local("Arial-BoldMT");
   font-weight: 600 800;
-  size-adjust: 96.8%;
-  ascent-override: 104.3%;
-  descent-override: 33.1%;
+  size-adjust: 97.3%;
+  ascent-override: 103.8%;
+  descent-override: 32.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Host Grotesk Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 800;
+  unicode-range: U+20, U+30-39, U+41-5A;
+  size-adjust: 91.1%;
+  ascent-override: 110.9%;
+  descent-override: 35.1%;
   line-gap-override: 0%;
 }
 
