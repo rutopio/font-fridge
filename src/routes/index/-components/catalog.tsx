@@ -77,7 +77,7 @@ import { usePreview } from "@/lib/preview/context";
 import { FamilyIndexLink } from "./family-index-link";
 import { SearchInput, type SearchSuggestion } from "./search-input";
 import { SortControl } from "./sort-control";
-import { VIEW_TABS_WIDTH, ViewTabs } from "./view-tabs";
+import { ViewTabs } from "./view-tabs";
 
 const Route = getRouteApi("/");
 
@@ -289,7 +289,7 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
     navigate({ search: {}, replace: true });
   };
 
-  const activeCount = activeFilterCount(filter);
+  const canReset = activeFilterCount(filter) > 0 || hasQuery;
   const coverageEmpty = results.length === 0 && coverageHid > 0 && !favOnly;
 
   const openFont = useCallback(
@@ -374,14 +374,15 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
             <div className="max-md:hidden">
               <FamilyIndexLink />
             </div>
-            {(activeCount > 0 || hasQuery) && (
+            {/* On narrower screens it sits in the tray: here it would squeeze the search box. */}
+            {canReset && (
               <Button
                 variant="outline"
                 onClick={reset}
-                className={`h-9 text-destructive ${VIEW_TABS_WIDTH}`}
+                className="h-9 text-destructive max-[90rem]:hidden"
               >
                 Reset
-                <Kbd className="hidden md:inline-flex">Esc</Kbd>
+                <Kbd>Esc</Kbd>
               </Button>
             )}
           </div>
@@ -435,12 +436,13 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
     >
       <Column
         scrollViewportRef={scrollRef}
-        toolbar={
+        tray={
           ((results.length > 0 &&
             (hasActiveFilterChips(shownFilter) ||
               previewText.trim().length > 0)) ||
             (favOnly && results.length > 0)) && (
-            <div className="flex flex-wrap items-center gap-2">
+            // One scrolling line on phones, stopping short of the filter button.
+            <div className="flex items-center gap-2 max-md:mr-18 max-md:overflow-x-auto md:flex-wrap max-md:[scrollbar-width:none]">
               {(hasActiveFilterChips(shownFilter) ||
                 previewText.trim().length > 0) && (
                 <ActiveFilterChips
@@ -451,8 +453,17 @@ export function Catalog({ fonts }: { fonts: FontRecord[] }) {
                   results={results}
                 />
               )}
+              {canReset && (
+                <Button
+                  variant="outline"
+                  onClick={reset}
+                  className="h-9 shrink-0 text-destructive max-md:order-first md:h-8 min-[90rem]:hidden"
+                >
+                  Reset
+                </Button>
+              )}
               {favOnly && (
-                <div className="ml-auto">
+                <div className="ml-auto shrink-0">
                   <FavoritesTransfer knownIds={knownIds} />
                 </div>
               )}

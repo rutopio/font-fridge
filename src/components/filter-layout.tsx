@@ -153,6 +153,7 @@ function ColumnHeader({ children }: { children: React.ReactNode }) {
 export function Column({
   subheader,
   toolbar,
+  tray,
   footer,
   footerHidden = false,
   children,
@@ -161,6 +162,8 @@ export function Column({
   subheader?: React.ReactNode;
   /** Rendered outside ScrollArea so it doesn't dissolve into the scroll-fade. */
   toolbar?: React.ReactNode;
+  /** Below the content, so it can come and go without moving what is above it. */
+  tray?: React.ReactNode;
   footer?: React.ReactNode;
   footerHidden?: boolean;
   children: React.ReactNode;
@@ -211,6 +214,11 @@ export function Column({
           >
             {body}
           </ScrollArea>
+          {tray ? (
+            <div className="w-full shrink-0 border-border border-t px-4 py-2">
+              {tray}
+            </div>
+          ) : null}
           {footerEl}
         </div>
       </div>

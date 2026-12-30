@@ -44,8 +44,10 @@ export function ActiveFilterChips({
   return (
     <div
       className={cn(
-        "flex flex-wrap gap-1.5",
-        align === "center" ? "max-w-2xl justify-center" : "justify-start"
+        "flex gap-1.5",
+        align === "center"
+          ? "max-w-2xl flex-wrap justify-center"
+          : "justify-start max-md:shrink-0 max-md:whitespace-nowrap md:flex-wrap max-md:[&>button]:max-w-none max-md:[&>button]:shrink-0 max-md:[&>button]:flex-nowrap"
       )}
     >
       <AnimatePresence initial={false} mode="popLayout">

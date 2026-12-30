@@ -177,9 +177,12 @@ export function DetailSidebar({
                   label="Reset variable axes to defaults"
                 />
               </div>
-              {axesDisabled && (
+              {/* Always one line, so the sliders below stay put. */}
+              {blockAxesCtx != null && (
                 <p className="text-muted-foreground text-xs">
-                  Select a line to adjust its axes.
+                  {axesDisabled
+                    ? "Select a line to adjust its axes."
+                    : "Adjusting the selected line."}
                 </p>
               )}
               <div className="flex flex-col gap-3">
