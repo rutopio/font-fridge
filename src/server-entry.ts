@@ -1,6 +1,15 @@
 import serverEntry from "@tanstack/react-start/server-entry";
+import {
+  matchDetailPage,
+  stampDetailPage,
+  unstampDetailPage,
+} from "@/lib/fonts/detail-cache";
 import { sharedIndexSearch } from "@/lib/fonts/index-page";
-import { siteAssetFetch, siteVersion } from "@/lib/fonts/site-data";
+import {
+  detailPageVersion,
+  siteAssetFetch,
+  siteVersion,
+} from "@/lib/fonts/site-data";
 import { fontSitemap, STATIC_FONT_PAGES } from "@/lib/fonts/sitemap";
 import { TAB_SLUGS } from "@/lib/fonts/tab-slugs";
 import { mcpEndpoint } from "@/mcp/server";
@@ -46,8 +55,9 @@ function forBrowser(page: Response): Response {
   return response;
 }
 
-const DETAIL_CACHE_SECONDS = 86400;
-const DETAIL_SWR_SECONDS = 604800;
+// Detail pages are checked against the current data on every hit, so they can
+// outlive the daily update.
+const DETAIL_CACHE_SECONDS = 30 * 86400;
 const DETAIL_TAB_SLUGS = new Set<string>(TAB_SLUGS);
 
 const TRAILING_SLASHES_RE = /\/+$/;
@@ -180,17 +190,34 @@ export default {
       (isGet &&
         (url.pathname === "/families" || isSitemap) &&
         url.search === "");
+    const isDetail = isGet && isCacheableDetail(url);
     const isCacheablePage =
-      import.meta.env.PROD &&
-      (isCacheableIndex || (isGet && isCacheableDetail(url)));
+      import.meta.env.PROD && (isCacheableIndex || isDetail);
     const cache = (caches as unknown as { default: Cache }).default;
     const currentDataVersion = isCacheablePage
       ? ((await siteVersion(env)) ?? __DATA_VERSION__)
       : __DATA_VERSION__;
     const key = isCacheablePage
-      ? cacheKey(page, `${__BUILD_ID__}-${currentDataVersion}`)
+      ? cacheKey(
+          page,
+          isDetail ? __BUILD_ID__ : `${__BUILD_ID__}-${currentDataVersion}`
+        )
       : request;
-    if (isCacheablePage) {
+    const ctx = (args as unknown[])[2] as ExecutionContext | undefined;
+    const fontVersion = () =>
+      detailPageVersion(env, url.pathname.split("/")[2]);
+    if (isCacheablePage && isDetail) {
+      const hit = await matchDetailPage(
+        cache,
+        key,
+        currentDataVersion,
+        fontVersion
+      );
+      if (hit) {
+        if (hit.restamped) ctx?.waitUntil(cache.put(key, hit.restamped));
+        return forBrowser(unstampDetailPage(hit.page));
+      }
+    } else if (isCacheablePage) {
       const hit = await cache.match(key);
       if (hit) return forBrowser(hit);
     }
@@ -219,10 +246,15 @@ export default {
         "Cache-Control",
         isCacheableIndex
           ? `public, max-age=${HOME_CACHE_SECONDS}, stale-while-revalidate=${HOME_SWR_SECONDS}`
-          : `public, max-age=${DETAIL_CACHE_SECONDS}, stale-while-revalidate=${DETAIL_SWR_SECONDS}`
+          : `public, max-age=${DETAIL_CACHE_SECONDS}`
       );
-      const ctx = (args as unknown[])[2] as ExecutionContext | undefined;
-      const write = cache.put(key, next.clone());
+      const copy = next.clone();
+      const write = cache.put(
+        key,
+        isDetail
+          ? stampDetailPage(copy, currentDataVersion, await fontVersion())
+          : copy
+      );
       if (ctx?.waitUntil) ctx.waitUntil(write);
       return forBrowser(next);
     }

@@ -11,6 +11,7 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
+import { detailPageVersion } from "../src/lib/fonts/page-version.ts";
 import { ROOT, r2Get, r2Put, sha256File } from "./lib/r2.mjs";
 
 const PUBLIC = path.join(ROOT, "public");
@@ -143,6 +144,9 @@ export async function publishSiteSnapshot(previousSite, { full, idsFile }) {
         length: bytes.length,
         sha256,
         contentType: contentType(name),
+        ...(name.startsWith("/catalog/")
+          ? { page: detailPageVersion(bytes.toString("utf8")) }
+          : {}),
       });
       offset += bytes.length;
     }

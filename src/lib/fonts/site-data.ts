@@ -1,9 +1,13 @@
+import { slugKey } from "./slug";
+
 interface SiteEntry {
   key: string;
   offset: number;
   length: number;
   sha256: string;
   contentType: string;
+  /** Per-font files only: see `detailPageVersion`. */
+  page?: string;
 }
 
 interface SiteManifest {
@@ -84,6 +88,23 @@ export async function siteVersion(env: Env): Promise<string | null> {
     return manifest?.site?.index.sha256 ?? null;
   } catch (error) {
     console.error("site version read failed", error);
+    return null;
+  }
+}
+
+/** Changes when the font's detail pages would; null if it is not published. */
+export async function detailPageVersion(
+  env: Env,
+  fontId: string
+): Promise<string | null> {
+  try {
+    const pointer = (await siteManifest(env))?.site?.index;
+    if (!pointer) return null;
+    const index = await siteIndex(env, pointer.key);
+    const entry = index?.entries[`/catalog/${slugKey(fontId)}.json`];
+    return entry ? (entry.page ?? entry.sha256) : null;
+  } catch (error) {
+    console.error("detail page version read failed", error);
     return null;
   }
 }
