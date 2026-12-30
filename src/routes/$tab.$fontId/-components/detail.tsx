@@ -174,6 +174,7 @@ export function Detail({
           <Suspense>
             <Tester
               fontStyle={testerFontStyle}
+              fontLoaded={fontLoaded}
               seedLines={seedLines}
               instances={font.instances}
               fontName={font.name}

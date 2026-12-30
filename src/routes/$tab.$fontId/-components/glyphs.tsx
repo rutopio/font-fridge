@@ -2,15 +2,14 @@ import type { CSSProperties, RefObject } from "react";
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useGlyphCompact } from "@/hooks/use-mobile";
 import type { FontRecord } from "@/lib/fonts/types";
 import { BMP_BLOCKS } from "@/lib/fonts/unicode-blocks";
+import { cn } from "@/lib/utils";
 import {
   BlockGrid,
   COLS_DESKTOP,
   COLS_MOBILE,
   hex,
-  LABEL_W,
   type Range,
 } from "./glyph-block-grid";
 
@@ -88,44 +87,36 @@ export function GlyphsPanel({
   );
 }
 
-function GlyphGridSkeleton() {
-  const COLS = useGlyphCompact() ? COLS_MOBILE : COLS_DESKTOP;
-  const labelW = COLS === COLS_DESKTOP ? LABEL_W : 0;
-  const gridCols = labelW
-    ? `${labelW}px repeat(${COLS}, minmax(0, 1fr))`
-    : `repeat(${COLS}, minmax(0, 1fr))`;
-  const ROWS = 8;
+const SKELETON_ROWS = 8;
+const SKELETON_COLS = Array.from({ length: COLS_DESKTOP }, (_, c) => c);
+// Static class names, so the server's first paint already matches the viewport.
+// Mirrors COLS_MOBILE, COLS_DESKTOP, LABEL_W and the useGlyphCompact breakpoint.
+const SKELETON_GRID =
+  "grid grid-cols-5 gap-px lg:grid-cols-[44px_repeat(16,minmax(0,1fr))]";
 
+function GlyphGridSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading glyphs">
-      {COLS === COLS_DESKTOP && (
-        <div
-          className="grid gap-px pb-1"
-          style={{ gridTemplateColumns: gridCols }}
-        >
-          <div />
-          {Array.from({ length: COLS }, (_, c) => (
-            <Skeleton
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static placeholder grid, no reordering.
-              key={`skeleton-col:${c}`}
-              className="mx-auto h-2.5 w-2.5 rounded-sm"
-            />
-          ))}
-        </div>
-      )}
-      {Array.from({ length: ROWS }, (_, r) => (
+      <div className={cn(SKELETON_GRID, "pb-1 max-lg:hidden")}>
+        <div />
+        {SKELETON_COLS.map((c) => (
+          <Skeleton key={c} className="mx-auto h-2.5 w-2.5 rounded-sm" />
+        ))}
+      </div>
+      {Array.from({ length: SKELETON_ROWS }, (_, r) => (
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static placeholder grid, no reordering.
           key={`skeleton-row:${r}`}
-          className="grid gap-px"
-          style={{ gridTemplateColumns: gridCols }}
+          className={SKELETON_GRID}
         >
-          {labelW ? <div /> : null}
-          {Array.from({ length: COLS }, (_, c) => (
+          <div className="max-lg:hidden" />
+          {SKELETON_COLS.map((c) => (
             <Skeleton
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static placeholder grid, no reordering.
-              key={`skeleton-cell:${r}:${c}`}
-              className="aspect-square rounded-sm"
+              key={c}
+              className={cn(
+                "aspect-square rounded-sm",
+                c >= COLS_MOBILE && "max-lg:hidden"
+              )}
             />
           ))}
         </div>

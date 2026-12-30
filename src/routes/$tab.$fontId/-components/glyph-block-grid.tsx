@@ -19,7 +19,7 @@ export type Range = [number, number];
 
 export const COLS_DESKTOP = 16;
 export const COLS_MOBILE = 5;
-export const LABEL_W = 44;
+const LABEL_W = 44;
 const GAP = 1;
 const ROW_FALLBACK = 40;
 

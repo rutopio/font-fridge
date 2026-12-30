@@ -21,7 +21,9 @@ import {
   $isRangeSelection,
   type ElementFormatType,
   FORMAT_ELEMENT_COMMAND,
+  HISTORY_MERGE_TAG,
   SELECTION_CHANGE_COMMAND,
+  SKIP_SCROLL_INTO_VIEW_TAG,
 } from "lexical";
 import {
   type CSSProperties,
@@ -41,11 +43,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { previewStyle } from "@/lib/fonts/preview-style";
 import type { FontInstance } from "@/lib/fonts/types";
 import { useBlockAxes } from "@/lib/tester/block-axes";
 import { cn } from "@/lib/utils";
 import { SIZE_MAX, SIZE_MIN, SIZE_PRESETS } from "./detail-sidebar";
+import { InstanceChip } from "./instance-chip";
 import {
   coordsFromStyle,
   instanceStyle,
@@ -63,11 +65,13 @@ const BLOCK_OPTIONS: { value: BlockType; label: string }[] = [
 
 export function Tester({
   fontStyle,
+  fontLoaded,
   seedLines,
   instances,
   fontName,
 }: {
   fontStyle: CSSProperties;
+  fontLoaded: boolean;
   seedLines: string[];
   instances: FontInstance[];
   fontName: string;
@@ -94,7 +98,6 @@ export function Tester({
         block.append($createTextNode(line));
         root.append(block);
       }
-      root.getFirstChild()?.selectStart();
     },
   };
 
@@ -102,6 +105,7 @@ export function Tester({
     <LexicalComposer initialConfig={initialConfig}>
       <TesterInner
         fontStyle={fontStyle}
+        fontLoaded={fontLoaded}
         instances={instances}
         fontName={fontName}
       />
@@ -181,10 +185,12 @@ function headingInstance(
 
 function TesterInner({
   fontStyle,
+  fontLoaded,
   instances,
   fontName,
 }: {
   fontStyle: CSSProperties;
+  fontLoaded: boolean;
   instances: FontInstance[];
   fontName: string;
 }) {
@@ -262,6 +268,23 @@ function TesterInner({
       )
     );
   }, [editor, syncFromSelection]);
+
+  // Not selected in the initial state: Lexical would scroll the first line into
+  // view and push the controls off small screens. Runs again once the font is
+  // ready, because hiding the editor drops its focus.
+  useEffect(() => {
+    if (!fontLoaded) return;
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    editor.update(
+      () => {
+        const selection = $getSelection();
+        if (selection === null) $getRoot().getFirstChild()?.selectStart();
+        else selection.dirty = true;
+      },
+      { tag: [HISTORY_MERGE_TAG, SKIP_SCROLL_INTO_VIEW_TAG] }
+    );
+  }, [editor, fontLoaded]);
 
   // DOM attribute instead of Lexical state to avoid polluting undo history.
   useEffect(() => {
@@ -464,31 +487,23 @@ function TesterInner({
             const style = instanceStyle(inst.coords, inst.italic);
             const active = style === blockStyle;
             return (
-              <button
+              <InstanceChip
                 key={`pg-chip:${inst.italic ? "i" : "u"}:${inst.name}`}
-                type="button"
-                onClick={() => applyInstance(inst)}
-                aria-pressed={active}
-                className={`rounded-md border px-3 py-1.5 text-xs transition-[color,background-color,border-color,transform] duration-fast ease-snap active:scale-[0.97] ${
-                  active
-                    ? "border-primary bg-muted text-foreground"
-                    : "hover:border-foreground"
-                }`}
-                style={previewStyle({
-                  name: fontName,
-                  coords: inst.coords,
-                  italic: inst.italic,
-                })}
-              >
-                {inst.name}
-              </button>
+                instance={inst}
+                fontName={fontName}
+                fontLoaded={fontLoaded}
+                active={active}
+                onSelect={() => applyInstance(inst)}
+              />
             );
           })}
         </div>
       )}
 
       <Separator className="-mx-4 data-horizontal:w-auto md:-mx-6" />
-      <div className="py-2">
+      {/* Hidden until the font is ready, or the text would appear in a fallback,
+          vanish while the font downloads, then reflow. */}
+      <div className={cn("py-2", !fontLoaded && "invisible")}>
         <RichTextPlugin
           contentEditable={
             <ContentEditable

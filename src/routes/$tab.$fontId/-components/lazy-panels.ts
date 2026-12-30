@@ -14,12 +14,7 @@ const PANELS: Partial<Record<TabSlug, { preload?: () => Promise<unknown> }>> = {
   designer: DesignerPanel,
 };
 
-/** Awaited by the route loader, so SSR and tab switches render the panel at once. */
+/** Awaited by the route loader and by client.tsx, so the panel always renders at once. */
 export async function preloadPanel(tab: string): Promise<void> {
   await PANELS[tab as TabSlug]?.preload?.();
-}
-
-// Hydration skips the loader: request the open tab's chunk with the entry script.
-if (typeof window !== "undefined") {
-  preloadPanel(window.location.pathname.split("/")[1]).catch(() => {});
 }
