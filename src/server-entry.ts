@@ -1,4 +1,5 @@
 import serverEntry from "@tanstack/react-start/server-entry";
+import { sharedIndexSearch } from "@/lib/fonts/index-page";
 import { siteAssetFetch, siteVersion } from "@/lib/fonts/site-data";
 import { fontSitemap, STATIC_FONT_PAGES } from "@/lib/fonts/sitemap";
 import { TAB_SLUGS } from "@/lib/fonts/tab-slugs";
@@ -108,6 +109,18 @@ export default {
     const request = args[0] as Request;
     const env = args[1] as Env;
     const url = new URL(request.url);
+    // Existing build files are served before the Worker runs, so this one is
+    // missing: usually a crawler asking for a previous deployment's file.
+    if (url.pathname.startsWith("/assets/")) {
+      return new Response("Not Found", {
+        status: 404,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     if (request.method === "GET" || request.method === "HEAD") {
       const path =
         url.pathname.toLowerCase().replace(TRAILING_SLASHES_RE, "") || "/";
@@ -153,10 +166,20 @@ export default {
     }
 
     const isGet = request.method === "GET";
+    const isHome = isGet && url.pathname === "/";
+    // What the server renders; the browser still filters by its own address.
+    const page =
+      isHome && url.search !== ""
+        ? new Request(
+            new URL(`/${sharedIndexSearch(url.search)}`, url),
+            request
+          )
+        : request;
     const isCacheableIndex =
-      isGet &&
-      (url.pathname === "/" || url.pathname === "/families" || isSitemap) &&
-      url.search === "";
+      isHome ||
+      (isGet &&
+        (url.pathname === "/families" || isSitemap) &&
+        url.search === "");
     const isCacheablePage =
       import.meta.env.PROD &&
       (isCacheableIndex || (isGet && isCacheableDetail(url)));
@@ -165,7 +188,7 @@ export default {
       ? ((await siteVersion(env)) ?? __DATA_VERSION__)
       : __DATA_VERSION__;
     const key = isCacheablePage
-      ? cacheKey(request, `${__BUILD_ID__}-${currentDataVersion}`)
+      ? cacheKey(page, `${__BUILD_ID__}-${currentDataVersion}`)
       : request;
     if (isCacheablePage) {
       const hit = await cache.match(key);
@@ -174,7 +197,9 @@ export default {
 
     const res = isSitemap
       ? await generateSitemap(env)
-      : await serverEntry.fetch(...args);
+      : await serverEntry.fetch(
+          ...([page, ...args.slice(1)] as unknown as typeof args)
+        );
 
     const contentType = res.headers.get("content-type") ?? "";
     if (!isSitemap && !contentType.includes("text/html")) return res;

@@ -1,13 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { catalogQueryOptions, fetchCatalogManifest } from "@/lib/fonts/catalog";
-import {
-  activeFilterCount,
-  type FilterSearch,
-  parseFilterSearch,
-  searchToFilter,
-} from "@/lib/fonts/filter";
+import { type FilterSearch, parseFilterSearch } from "@/lib/fonts/filter";
 import { EARLY_PREVIEWS, fetchFirstPage } from "@/lib/fonts/first-page";
+import { isDefaultView } from "@/lib/fonts/index-page";
 import { previewStylesheetUrl } from "@/lib/fonts/loader";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { Catalog } from "./-components/catalog";
@@ -78,12 +74,6 @@ export const Route = createFileRoute("/")({
     };
   },
 });
-
-function isDefaultView(search: FilterSearch): boolean {
-  if (search.sort || search.fav) return false;
-  if (search.q) return false; // activeFilterCount ignores q
-  return activeFilterCount(searchToFilter(search)) === 0;
-}
 
 function App() {
   const search = Route.useSearch();
