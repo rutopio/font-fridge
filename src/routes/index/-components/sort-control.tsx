@@ -120,7 +120,7 @@ export function SortControl({
         <Select value={current} onValueChange={selectGroup}>
           <SelectTrigger
             variant="borderless"
-            className="h-9 min-w-40 rounded-none rounded-l-md focus-visible:ring-0 xl:min-w-56"
+            className="h-9 min-w-36 rounded-none rounded-l-md focus-visible:ring-0 md:min-w-40 xl:min-w-56"
             aria-label={`Sort by ${current}`}
           />
           {/* Every sort group fits at once. Drop the shared 300px cap and

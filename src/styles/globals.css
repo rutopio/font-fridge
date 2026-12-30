@@ -46,6 +46,58 @@
   font-display: swap;
 }
 
+/* Fallbacks stretched to the size of the interface fonts, so text does not
+   reflow when those arrive. Values: fallback width and height vs. the web font. */
+@font-face {
+  font-family: "Albert Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  font-weight: 100 500;
+  size-adjust: 101.5%;
+  ascent-override: 93.6%;
+  descent-override: 24.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Albert Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 900;
+  size-adjust: 95.3%;
+  ascent-override: 99.7%;
+  descent-override: 26.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Host Grotesk Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  font-weight: 300 500;
+  size-adjust: 103.8%;
+  ascent-override: 97.3%;
+  descent-override: 30.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Host Grotesk Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 800;
+  size-adjust: 96.8%;
+  ascent-override: 104.3%;
+  descent-override: 33.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Paper Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  font-weight: 100 800;
+  size-adjust: 100.8%;
+  ascent-override: 95.2%;
+  descent-override: 23.8%;
+  line-gap-override: 0%;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -65,9 +117,9 @@
   --text-2xs: 11px;
   --text-3xs: 10px;
 
-  --font-heading: "Host Grotesk Variable", var(--font-sans);
-  --font-sans: "Albert Sans Variable", sans-serif;
-  --font-mono: "Paper Mono", ui-monospace, monospace;
+  --font-heading: "Host Grotesk Variable", "Host Grotesk Fallback", var(--font-sans);
+  --font-sans: "Albert Sans Variable", "Albert Sans Fallback", sans-serif;
+  --font-mono: "Paper Mono", "Paper Mono Fallback", ui-monospace, monospace;
   --color-canvas: var(--canvas);
   --color-scrim: var(--scrim);
   --color-ring: var(--ring);

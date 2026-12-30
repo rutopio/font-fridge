@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, GoogleLogoIcon } from "@phosphor-icons/react";
 import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
 import type * as React from "react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AboutLink } from "@/components/about-link";
 import { FavoriteToggle } from "@/components/favorite-toggle";
@@ -20,6 +20,7 @@ import { repoHostIcon } from "@/components/repo-host-icon";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { useFaceReady } from "@/hooks/use-face-ready";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { emptyFilter } from "@/lib/fonts/filter/state";
 import type { FontRecord } from "@/lib/fonts/types";
@@ -72,17 +73,17 @@ export function DetailHeader({ font }: { font: FontRecord }) {
           )}
         </div>
         <Separator aria-hidden orientation="vertical" className="mx-2 h-5" />
-        <div className="flex min-w-0 items-baseline gap-2 overflow-x-auto">
+        {/* The padding keeps long descenders from being clipped by the overflow. */}
+        <div className="-my-1 flex min-w-0 items-baseline gap-2 overflow-x-auto py-1">
           <h1 className="shrink-0 font-semibold text-lg leading-tight">
             <button
               type="button"
               onClick={copyName}
               aria-label={`Copy font name "${font.name}"`}
               title="Copy font name"
-              className="cursor-pointer whitespace-nowrap rounded outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              style={{ fontFamily: `"${font.name}", sans-serif` }}
+              className="relative cursor-pointer whitespace-nowrap rounded outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {font.name}
+              <FontNameLabel name={font.name} />
             </button>
           </h1>
           {font.designer && (
@@ -147,6 +148,41 @@ export function DetailHeader({ font }: { font: FontRecord }) {
           </HeaderButtonGroupItem>
         </HeaderButtonGroup>
       </div>
+    </>
+  );
+}
+
+/**
+ * The name in its own font, laid over an invisible copy in the interface font.
+ * The copy sets the width, so the designer beside it stays put when the font
+ * arrives; a wider font is scaled down to fit.
+ */
+function FontNameLabel({ name }: { name: string }) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const ready = useFaceReady({ family: name, text: name, weight: 600 });
+
+  useLayoutEffect(() => {
+    const label = labelRef.current;
+    const box = label?.parentElement;
+    if (!(label && box)) return;
+    const fit = ready ? box.offsetWidth / label.offsetWidth : 1;
+    label.style.scale = fit < 1 ? fit.toFixed(3) : "";
+  }, [ready]);
+
+  return (
+    <>
+      <span aria-hidden className="invisible">
+        {name}
+      </span>
+      <span
+        ref={labelRef}
+        className="absolute top-0 left-0 origin-left"
+        style={
+          ready ? { fontFamily: `"${name}", var(--font-sans)` } : undefined
+        }
+      >
+        {name}
+      </span>
     </>
   );
 }

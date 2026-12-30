@@ -62,7 +62,8 @@ export function InstanceRow({
       ) : (
         <div
           className="mx-2 w-2/3 animate-pulse rounded bg-muted"
-          style={{ height: `${size * 2}px` }}
+          // Matches the input: leading-loose plus its bottom border.
+          style={{ height: `${size * 2 + 1}px` }}
           aria-hidden
         />
       )}

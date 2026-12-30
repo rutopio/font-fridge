@@ -82,7 +82,8 @@ export function PreviewBar({
           if (e.key === "Enter") e.preventDefault();
         }}
         placeholder={isMobile ? PLACEHOLDER_SHORT : PLACEHOLDER}
-        className="field-sizing-content max-h-[calc(10*1.5rem+0.75rem)] min-h-9 w-full min-w-0 flex-1 resize-none rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground md:text-sm"
+        // One line while empty: phones get the long placeholder until hydration.
+        className="field-sizing-content max-h-[calc(10*1.5rem+0.75rem)] min-h-9 w-full min-w-0 flex-1 resize-none rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground placeholder-shown:h-9 placeholder-shown:whitespace-nowrap md:text-sm"
         aria-label="Preview text"
       />
       <HeaderButtonGroup className="relative flex items-center gap-1">
